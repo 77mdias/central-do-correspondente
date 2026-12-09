@@ -64,7 +64,7 @@ Um único Worker (Hono) serve a SPA e expõe a API inteira. A cada pedido ele ab
 |---|---|---|
 | `/api/auth/*` | Better Auth: entrar, sair, confirmar e-mail, recuperar senha | 1 |
 | `POST /api/cadastro` | Cadastro aberto de escritório (conta nasce `pendente`) | 1 |
-| `GET /api/eu` | Usuário da sessão, os escritórios em que é membro ativo e `termosPendentes` (versão aceita diferente da atual, fase 3) | 1 |
+| `GET /api/eu` | Usuário da sessão, os escritórios em que é membro ativo e `termosPendentes` (versão aceita diferente da atual, fase 3). Na fase 4, a mais: `adminSistema` no usuário e, por escritório, `ativaAte`, `faturaVencidaEm`, `acessoAte`, `cancelamentoAgendado` e `exclusaoEm` (conta cancelada: dia em que os dados serão apagados) | 1 |
 | `POST /api/termos/aceitar` | Novo aceite dos termos: grava a versão atual e a data só para o usuário da sessão, como `app_system` (RF-67) | 3 |
 | `GET /api/contas/:contaId/equipe` | Membros e convites pendentes | 1 |
 | `POST /api/contas/:contaId/convites` | Convidar funcionária/corretor; o banco aplica o limite do plano (RN-18) | 1 |
@@ -82,10 +82,21 @@ Um único Worker (Hono) serve a SPA e expõe a API inteira. A cada pedido ele ab
 | `GET /api/contas/:contaId/vgv` · `PUT …/percentual` | VGV e comissões e percentual atual (G) | 2 |
 | `POST /api/contas/:contaId/importacao` | Importar o JSON do protótipo pela função `importar_prototipo` (G, D-40) | 2 |
 | `GET /api/contas/:contaId/portal/clientes` · `…/portal/clientes/:id` | Portal do corretor: só os clientes dele (RLS) e só a lista fechada de campos (sem CPF, contrato, cobrança nem dinheiro); a ficha grava auditoria `ver`. 404 para quem não é corretor ativo da conta. O corretor anexa e abre arquivos pelas rotas de arquivos acima | 3 |
-| `POST /api/push/inscrever` | Salvar inscrição de push do aparelho | 4 |
-| `POST /api/assinatura` | Criar cliente e assinatura no Asaas no valor do plano (gestor) | 4 |
-| `POST /api/assinatura/plano` | Trocar de plano: atualiza o valor no Asaas e `contas.plano`; ao voltar para o Simples, desativa funcionária e corretores antes de mudar o plano (gestor) | 4 |
-| `POST /api/webhooks/asaas` | Receber eventos de pagamento (token do webhook) | 4 |
+| `GET /api/contas/:contaId/assinatura` | Plano, status, valor, próximo vencimento, última fatura (com link do Asaas), cancelamento, `acessoAte`, primeiro pagamento, se ainda pode desistir e o estado do estorno; documento do titular mascarado (G) | 4 |
+| `POST /api/contas/:contaId/assinatura` | Pagar (conta pendente) ou assinar de novo: cria cliente e assinatura no Asaas no valor de `PLANOS` e devolve `{ faturaUrl }`; repetir não gera outra fatura (G) | 4 |
+| `POST …/assinatura/conferir` | "Já paguei": relê o Asaas só com os ids guardados; 1 por 30 s por conta, senão 429 `aguarde` (G) | 4 |
+| `POST …/assinatura/plano` | Trocar de plano: valor novo no Asaas a partir da próxima fatura e `trocar_plano`, que no Simples desativa funcionária e corretores antes (G) | 4 |
+| `POST …/assinatura/cancelar` · `…/retomar` · `…/desistir` | Cancelar no fim do período pago (motivo de lista fechada), voltar a assinar durante o agendamento, desistir com estorno em até 7 dias do primeiro pagamento (G) | 4 |
+| `GET · PUT /api/contas/:contaId/preferencias` | `{ lembreteEmail }` do próprio membro, com a conta em qualquer status | 4 |
+| `GET /api/contas/:contaId/vgv/relatorio?de=&ate=` | Relatório de VGV e comissões do período (G, auditoria `exportar`) | 4 |
+| `GET /api/contas/:contaId/exportacao` | Todos os dados do escritório, sem anexos, também em modo leitura (G, auditoria `exportar`) | 4 |
+| `POST · DELETE /api/push/inscrever` · `GET /api/push/chave` · `POST /api/push/teste` | Inscrição de push do aparelho, chave VAPID pública e envio de teste (1 por minuto) | 4 |
+| `GET /api/sistema/contas` · `PATCH /api/sistema/contas/:id` | Painel do sistema: lista com contagem por status; cortesia e plano por `definir_cortesia` (só `adminSistema`, com segundo fator) | 4 |
+| `POST /api/webhooks/asaas` | Eventos do Asaas (token no cabeçalho `asaas-access-token`): o corpo só dispara a releitura da API | 4 |
+
+Contrato da fase 4: os esquemas Zod de pedido e resposta dessas rotas ficam em `src/regras/esquemas.ts` (seção "Fase 4"); as rotas chegam nos PRs seguintes. Escrita (`POST`, `PUT`, `PATCH`, `DELETE`) em `/api/contas/:contaId/*` com a conta sem gravar responde `403 { erro: "conta_somente_leitura", status }` (`CONTA_SOMENTE_LEITURA` em `worker/rotas/comum.ts`); ficam fora da checagem desativar membro, as rotas de assinatura, push, preferências, telemetria e exportação. `sem_permissao` fica para falta de permissão real.
+
+A situação da assinatura sai sempre da API do Asaas (assinatura + faturas) pela função pura `situacaoAssinatura` (`src/regras/assinatura.ts`): removida → `cancelada`; `INACTIVE` → `ativa` até `acesso_ate`, depois `cancelada`; nenhuma fatura paga → `pendente`; fatura vencida → `em_atraso` até o 7º dia, `suspensa` a partir do 8º; senão `ativa`. O banco grava pelo `aplicar_situacao_assinatura` (MODELO-DE-DADOS §4).
 
 O `usuarioId` vem sempre da sessão, nunca do corpo do pedido. O escritório ativo vem na URL; trocar o id não abre nada, porque a RLS confere por linha a participação em `membros`.
 
@@ -93,9 +104,10 @@ O `usuarioId` vem sempre da sessão, nunca do corpo do pedido. O escritório ati
 
 | Quando | Rotina |
 |---|---|
-| Diário 8h (11h UTC) | Lembrete das cobranças do dia: push + e-mail para G e F de cada conta ativa |
-| Diário 3h (6h UTC) | Exclusão programada de anexos: aviso por e-mail a G e F 5 dias antes (P-07), exclusão no dia de `anexos_apagar_em` e limpeza de objetos sem linha |
-| Diário 4h (7h UTC) | Conferir contas em atraso há mais de 7 dias → suspensa |
+| Diário 3h (6h UTC) | Exclusão programada de anexos: aviso por e-mail a G e F 5 dias antes (P-07), exclusão no dia de `anexos_apagar_em` e limpeza de objetos sem linha. Na fase 4, depois dela: reconciliação das assinaturas com o Asaas |
+| Diário 8h (11h UTC) | Lembrete das cobranças do dia: push + e-mail para G e F de cada conta em que `conta_ativa` é verdadeira (rotina na fase 4, PR 8; o cron já está no `wrangler.jsonc` e o `scheduled` só roda a rotina do cron que disparou) |
+
+A passagem de `em_atraso` para só leitura no 8º dia não depende de cron: a própria `conta_ativa` compara `vencimento_em_aberto` com `hoje_br() - 7`; a reconciliação só atualiza o status para `suspensa`.
 
 ### 2.3 Banco (Postgres) e arquivos
 
@@ -124,7 +136,8 @@ O `usuarioId` vem sempre da sessão, nunca do corpo do pedido. O escritório ati
 | Cada usuário só lê a própria conta | RLS por `conta_id` via `membros`, com o usuário vindo da sessão por `set_config` |
 | Funcionária e corretor não veem receita | Percentual em `contas_config` e remuneração em `clientes_remuneracao`, com RLS só do gestor; views de VGV só do gestor |
 | Corretor só vê os seus | RLS por `clientes.corretor_id = meu_corretor_id(conta_id)` |
-| Campos de cobrança da conta | `plano`, `status_assinatura` e `ativa_ate` sem permissão de update para `app_user` |
+| Campos de cobrança da conta | `plano`, `status_assinatura`, `ativa_ate`, `vencimento_em_aberto`, `acesso_ate`, `cancelamento_pedido_em` e `asaas_*` sem update para `app_user` nem `app_system`: mudam só pelas funções `security definer` da cobrança. O `app_user` não lê `documento_titular` nem `asaas_*` |
+| Cabeçalhos do HTML | `public/_headers`: CSP sem `'unsafe-inline'` (`default-src`, `script-src`, `style-src`, `font-src` e `connect-src` só `'self'`; `object-src` e `frame-ancestors` `'none'`), HSTS de 1 ano, `nosniff` e `Referrer-Policy: strict-origin-when-cross-origin`. Por isso o HTML não tem `<style>` nem `<script>` inline (a casca de carregamento está em `public/casca.js` e no `src/index.css`), a landing põe o CSS do motor por folha construída (`adoptedStyleSheets`) e o Zod roda sem `new Function` (`src/zod-sem-eval.ts`). O `_headers` não vale para `/api/*`: o Worker põe `nosniff` em todas as respostas dela. O `vite dev` não aplica o `_headers`; o e2e confere no build (`vite preview`) |
 | Arquivos privados | Bucket privado, link temporário pelo Worker |
 | Registro de quem abriu, alterou ou baixou | Tabela `auditoria`: alterações por gatilho; abertura da ficha (escritório e portal) e download gravados pelo Worker, sob a política `auditoria_registrar` |
 | Termos antes do uso | `termosVersao` e `termosAceitosEm` no usuário, gravados no cadastro, no aceite de convite e no novo aceite (`POST /api/termos/aceitar`) quando a versão muda |
@@ -140,18 +153,17 @@ Papel na LGPD: a correspondente é a **controladora** dos dados dos clientes del
 ## 5. Integrações
 
 ### Asaas
-- Na assinatura: criar o cliente (customer) com CPF/CNPJ do gestor e uma assinatura mensal no valor do plano (R$ 99,00 ou R$ 149,00); guardar os ids na conta.
-- Troca de plano: atualizar o valor da assinatura existente, sem criar outra. Conferir na documentação do Asaas como aplicar o valor novo só às próximas faturas, sem mexer na fatura já gerada (D-30).
-- Webhook em `/api/webhooks/asaas`, autenticado pelo token configurado no painel do Asaas.
-- Eventos de pagamento confirmado/recebido → `ativa`; vencido → `em_atraso`. Conferir os nomes exatos dos eventos na documentação do Asaas.
-- Idempotência: cada evento é gravado em `eventos_asaas` pelo id; evento repetido é ignorado.
-- Ambiente sandbox do Asaas em desenvolvimento.
+- Na assinatura: criar o cliente (customer) com CPF/CNPJ e e-mail do gestor, sem telefone nem endereço, e uma assinatura mensal com `billingType: UNDEFINED` (a pessoa escolhe cartão, Pix ou boleto na fatura do Asaas) no valor de `PLANOS` (`src/regras/planos.ts`, fonte única do preço); guardar os ids na conta por `aplicar_assinatura_asaas`.
+- Troca de plano: atualizar o valor da assinatura existente, sem criar outra e sem mexer nas faturas já geradas (D-30).
+- Webhook em `/api/webhooks/asaas`, autenticado pelo token do painel do Asaas comparado em tempo constante. O corpo só fornece ids: o Worker relê assinatura e faturas na API e aplica `situacaoAssinatura`. Evento gravado em `eventos_asaas` pelo id na mesma transação (repetido é ignorado), sem o corpo.
+- Link de fatura ou estorno só é devolvido se for `https:` em `asaas.com` ou subdomínio dele.
+- URL da API em `ASAAS_API_URL` (`vars`): sandbox fora da produção. Chave e token do webhook são segredos (`docs/SEGREDOS.md`).
 
 ### WhatsApp
 - Só link `wa.me/55<ddd><número>?text=...`. Sem API oficial na v1.
 
 ### Push
-- Web Push padrão (VAPID). Chaves VAPID como segredo do Worker; envio com biblioteca compatível com o runtime dos Workers (WebCrypto).
+- Web Push padrão (VAPID). Chave pública e `mailto:` em `vars` (`VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`); chave privada como segredo do Worker (`VAPID_PRIVATE_KEY`); envio com biblioteca compatível com o runtime dos Workers (WebCrypto).
 - Inscrições em `push_inscricoes`; inscrição expirada (resposta 404/410) é apagada.
 
 ### E-mail

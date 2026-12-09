@@ -1,6 +1,6 @@
 import type { ClienteLista, Ficha } from "../../src/tipos-api";
 import { DOCUMENTOS } from "../../src/regras/catalogo";
-import { criarCenario, poolSystem } from "../db/ajudantes";
+import { criarCenario, poolOwner, poolSystem } from "../db/ajudantes";
 import { escritorio, hojeBanco, somarDiasBanco } from "./cenario";
 
 beforeEach(async () => {
@@ -156,7 +156,7 @@ test("cliente de outra conta: 404 em todas as rotas", async () => {
 test("conta pendente não grava (403), mas lê", async () => {
   const e = await escritorio();
   const id = await novo(e);
-  await poolSystem.query("update contas set ativa_ate = null, status_assinatura = 'pendente' where id = $1", [e.conta]);
+  await poolOwner.query("update contas set ativa_ate = null, status_assinatura = 'pendente' where id = $1", [e.conta]);
   expect((await e.req(base(e), { body: { nome: "Novo" }, cookie: e.g })).status).toBe(403);
   expect((await e.req(`${base(e)}/${id}`, { method: "PATCH", body: { nome: "Y" }, cookie: e.g })).status).toBe(403);
   expect((await e.req(`${base(e)}/${id}/documentos/rg`, { method: "PUT", body: { recebido: true }, cookie: e.g })).status).toBe(403);

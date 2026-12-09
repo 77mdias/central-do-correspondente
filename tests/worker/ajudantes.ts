@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import { criarApp } from "../../worker/app";
 import { criarAuth } from "../../worker/auth";
 import type { Email } from "../../worker/email";
-import { poolSystem } from "../db/ajudantes";
+import { poolOwner, poolSystem } from "../db/ajudantes";
 import { TEST_ENV } from "../test-env";
 
 export const ctxDeTeste = { waitUntil: (p: Promise<unknown>) => void p.catch(() => undefined), passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
@@ -61,7 +61,7 @@ export async function gestorComEscritorio(req: Req, plano: "simples" | "com_corr
     cookie,
   });
   const { contaId } = (await r.json()) as { contaId: string };
-  if (ativa) await poolSystem.query("update contas set ativa_ate = '2099-12-31' where id = $1", [contaId]);
+  if (ativa) await poolOwner.query("update contas set ativa_ate = '2099-12-31' where id = $1", [contaId]);
   return { cookie, contaId, usuarioId, email };
 }
 

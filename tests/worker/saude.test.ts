@@ -6,3 +6,10 @@ test("GET /api/saude responde ok", async () => {
   expect(r.status).toBe(200);
   expect(await r.json()).toEqual({ ok: true });
 });
+
+test("toda resposta de /api tem nosniff, inclusive 404", async () => {
+  for (const caminho of ["/api/saude", "/api/nao-existe", "/api/eu"]) {
+    const r = await criarApp().request(caminho, {}, TEST_ENV);
+    expect(r.headers.get("x-content-type-options"), caminho).toBe("nosniff");
+  }
+});

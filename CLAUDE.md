@@ -20,7 +20,7 @@ pnpm test:worker                             # rotas da API (Hono app.request) c
 pnpm test:e2e                                # Playwright (Postgres + Mailpit do compose)
 pnpm vitest run --project db -t "nome"       # um teste só
 pnpm db:new <nome>                           # nova migration (dbmate, db/migrations)
-pnpm conta:liberar <email|id> <AAAA-MM-DD>   # libera conta pendente (cortesia)
+pnpm conta:liberar <email|id> <AAAA-MM-DD> <email-admin>   # cortesia (plano B do painel; o 3º é um adminSistema)
 pnpm lint && pnpm typecheck
 ```
 

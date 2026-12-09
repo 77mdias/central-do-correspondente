@@ -18,8 +18,7 @@ import { EVENTO_MINUTO, Fatos, OFERTA, PASSOS_COBRANCA, ReguaDoExpediente, Resum
 // Landing como "superfície viva" (scroll-craft): a página é o produto num dia de trabalho,
 // e a rolagem é o relógio do expediente. Brief e roteiro em scrollcraft/builds/central-expediente/BRIEF.md.
 
-// Tokens do motor na marca. O <style> fica no começo do <head>: a limpeza do harness de verificação
-// apaga o último <style> que contém "data-sc-cue", e ele não pode ser o nosso.
+// Tokens do motor na marca.
 const TOKENS = `:root{--sc-canvas:#ffffff;--sc-surface:#f8f8f7;--sc-ink:#111111;--sc-ink-soft:#4a4a4a;--sc-accent:#1a4be0;--sc-accent-ink:#ffffff;--sc-font-display:"Host Grotesk",system-ui,sans-serif;--sc-font-text:"Host Grotesk",system-ui,sans-serif;--sc-font-mono:"JetBrains Mono",ui-monospace,monospace}`;
 
 const VISTAS = [
@@ -130,15 +129,16 @@ export function Landing() {
   const [fichaFixada] = useState(() => matchMedia(FICHA_FIXADA).matches);
   const e = useMemo(() => estadoAs(minuto), [minuto]);
 
-  // O CSS do motor mexe em html/body: entra no <head> antes da primeira pintura e sai junto com a landing.
-  // Fica na camada "scrollcraft", a primeira do documento, para as utilidades do Tailwind vencerem as regras
-  // globais dele (ex.: `button { color: inherit }`); os tokens ficam fora da camada para vencer o :root dele.
+  // O CSS do motor mexe em html/body: entra antes da primeira pintura e sai junto com a landing. Folha construída,
+  // e não <style>, porque a CSP (style-src 'self', public/_headers) bloqueia estilo inline. Fica na camada
+  // "scrollcraft", declarada no começo do index.css, para as utilidades do Tailwind vencerem as regras globais dele
+  // (ex.: `button { color: inherit }`); os tokens ficam fora da camada para vencer o :root dele.
   useLayoutEffect(() => {
-    const estilo = document.createElement("style");
-    estilo.textContent = `@layer scrollcraft{${motorCss}}${TOKENS}`;
-    document.head.insertBefore(estilo, document.head.firstChild);
+    const folha = new CSSStyleSheet();
+    folha.replaceSync(`@layer scrollcraft{${motorCss}}${TOKENS}`);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, folha];
     return () => {
-      estilo.parentNode?.removeChild(estilo);
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((f) => f !== folha);
     };
   }, []);
 

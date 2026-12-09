@@ -1,11 +1,13 @@
 // Valores fixos de desenvolvimento para testes e CI (não são segredos). Postgres do compose na porta 5435.
 import type { Env } from "../worker/env";
 
-const pg = (papel: string, banco: string) => `postgres://${papel}:${papel}@localhost:5435/${banco}`;
+// PG_PORTA_TESTE: só quando outro worktree já ocupa a 5435 e o Postgres deste sobe em outra porta do host.
+const porta = process.env.PG_PORTA_TESTE ?? "5435";
+const pg = (papel: string, banco: string) => `postgres://${papel}:${papel}@localhost:${porta}/${banco}`;
 const hd = (connectionString: string) => ({ connectionString }) as unknown as Hyperdrive;
 
-export const URL_OWNER_TEST = "postgres://postgres:postgres@localhost:5435/cc_test?sslmode=disable";
-export const URL_OWNER_E2E = "postgres://postgres:postgres@localhost:5435/cc_e2e?sslmode=disable";
+export const URL_OWNER_TEST = `postgres://postgres:postgres@localhost:${porta}/cc_test?sslmode=disable`;
+export const URL_OWNER_E2E = `postgres://postgres:postgres@localhost:${porta}/cc_e2e?sslmode=disable`;
 
 export const TEST_ENV = {
   DB_APP: hd(pg("app_user", "cc_test")),
@@ -20,6 +22,10 @@ export const TEST_ENV = {
   S3_BUCKET: "documentos",
   S3_ACCESS_KEY_ID: "teste",
   S3_SECRET_ACCESS_KEY: "teste-segredo",
+  // testes não chamam o Asaas nem mandam push de verdade
+  ASAAS_API_URL: "https://api-sandbox.asaas.com/v3",
+  VAPID_PUBLIC_KEY: "",
+  VAPID_SUBJECT: "mailto:nao-responda@localhost",
 } satisfies Omit<Env, "ASSETS">;
 
 export const E2E_ENV = {

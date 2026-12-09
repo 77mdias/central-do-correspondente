@@ -50,17 +50,24 @@ create type acao_auditoria as enum ('ver', 'criar', 'alterar', 'excluir', 'baixa
 | id | uuid pk | |
 | nome_escritorio | text not null | |
 | documento_titular | text not null | CPF (11 dígitos) ou CNPJ, inclusive o alfanumérico da IN RFB 2.229/2024 (12 caracteres 0-9/A-Z + 2 dígitos), sem pontuação; pedido no cadastro; o Asaas exige |
-| plano | plano not null | `simples` (R$ 99) ou `com_corretores` (R$ 149). Muda só pelo Worker |
-| status_assinatura | status_assinatura | default `pendente` |
-| ativa_ate | date | cortesia manual |
-| vencimento_em_aberto | date | preenchido pelo webhook quando atrasa |
-| asaas_customer_id | text | |
-| asaas_subscription_id | text | |
+| plano | plano not null | `simples` ou `com_corretores` (preço em `PLANOS`, `src/regras/planos.ts`). Muda só por `trocar_plano` e `definir_cortesia` |
+| status_assinatura | status_assinatura | default `pendente`; muda só por `aplicar_situacao_assinatura` |
+| ativa_ate | date | cortesia; muda só por `definir_cortesia` (painel do sistema e `conta:liberar`) |
+| vencimento_em_aberto | date | fatura vencida mais antiga, lida do Asaas; muda só por `aplicar_situacao_assinatura` |
+| asaas_customer_id | text | índice único parcial (`where … is not null`); muda só por `aplicar_assinatura_asaas` |
+| asaas_subscription_id | text | idem; é por ele que o webhook e a reconciliação acham a conta |
+| acesso_ate | date | fim do período pago com cancelamento agendado (fase 4) |
+| cancelamento_pedido_em | timestamptz | preenchido = cancelamento agendado (ou desistência, com `acesso_ate` nulo) |
+| ultima_conferencia_em | timestamptz | "Já paguei": no máximo 1 conferência a cada 30 s |
+| ultimo_lembrete_em | date | lembrete diário: no máximo 1 por dia |
+| ultimo_dia_ativo | date | telemetria: primeiro uso de escrita do dia (fuso de Brasília) |
 | importado_prototipo_em | timestamptz | impede importar duas vezes |
 | prototipo_origem | text unique | cópia do protótipo importada (D-40): a mesma cópia não entra em duas contas |
 | criado_em | timestamptz default now() | |
 
-`plano`, `status_assinatura` e `ativa_ate` não têm permissão de update para `app_user`: só o comando `conta:liberar`, o webhook e as rotinas do sistema mudam esses campos.
+Grants (fase 4):
+- `app_user` lê só `id`, `nome_escritorio`, `plano`, `status_assinatura`, `ativa_ate`, `vencimento_em_aberto`, `acesso_ate` e `cancelamento_pedido_em` (grant de coluna; `select *` em `contas` é recusado). `documento_titular` e `asaas_*` ficam fora do alcance de todos os perfis; a tela Assinatura recebe o documento mascarado pela rota do gestor. Grava só `nome_escritorio` (gestor, conta ativa).
+- `app_system` insere (cadastro) e lê, mas só faz update em `ultima_conferencia_em`, `ultimo_lembrete_em` e `ultimo_dia_ativo`. Plano, status, cortesia, vencimento, cancelamento e ids do Asaas mudam só pelas funções da cobrança (§4).
 
 ### contas_config (só gestor)
 | Campo | Tipo | Nota |
@@ -89,6 +96,7 @@ Tabela de usuário do Better Auth 1.7.16 (nome padrão, colunas em camelCase), j
 | perfil | perfil | |
 | corretor_id | uuid → corretores null | obrigatório se perfil = corretor |
 | status | status_membro default 'ativo' | |
+| lembrete_email | boolean not null default true | lembrete diário por e-mail; muda só por `definir_lembrete_email`, na linha de quem está logado |
 | convidado_por | uuid → "user" | |
 | criado_em | timestamptz | |
 
@@ -259,10 +267,18 @@ Sem limite de entradas (D-20). Visibilidade para o corretor conforme P-03 (filtr
 |---|---|
 | id | text pk (id do evento) |
 | tipo | text |
-| conta_id | uuid null |
-| payload | jsonb |
+| conta_id | uuid null (`on delete set null`) |
+| pagamento_id | text null |
+| assinatura_id | text null |
+| status | text null (status da fatura lido da API, não do corpo) |
+| valor_centavos | bigint null |
+| vencimento | date null |
+| external_reference | text null |
+| resultado | text null (ex.: `aplicado`, `sem_conta`, `ignorado`) |
 | recebido_em | timestamptz |
 | processado_em | timestamptz |
+
+Sem o corpo do webhook (fase 4): só ids e o que a releitura da API do Asaas achou, nada do pagador. Retenção de 5 anos (rotina diária, PR 2).
 
 ## 4. Funções auxiliares (security definer)
 
@@ -273,7 +289,8 @@ meu_usuario_id() returns uuid  -- nullif(current_setting('app.usuario_id', true)
 meu_perfil(conta uuid) returns perfil
 -- corretor_id do usuário logado na conta (null se não for corretor)
 meu_corretor_id(conta uuid) returns uuid
--- conta pode receber escrita? (ativa, em_atraso ou ativa_ate >= hoje)
+-- conta pode receber escrita? ativa (com cancelamento agendado, até acesso_ate), em_atraso até o 7º dia depois de
+-- vencimento_em_aberto (RN-16, calculado aqui mesmo que a rotina falhe) ou cortesia (ativa_ate >= hoje)
 conta_ativa(conta uuid) returns boolean
 -- "hoje" no fuso do Brasil
 hoje_br() returns date  -- (now() at time zone 'America/Sao_Paulo')::date
@@ -282,15 +299,30 @@ em_importacao() returns boolean
 -- importação do protótipo (RF-90, D-40): confere gestor, conta ativa, conta vazia, não importada e origem livre;
 -- liga app.importando e grava contas_config, historico_percentual, corretores, clientes, remuneração, documentos e histórico
 importar_prototipo(conta uuid, dados jsonb) returns jsonb
+-- lembrete por e-mail do próprio usuário na conta (app_user); funciona com a conta em qualquer status
+definir_lembrete_email(conta uuid, ligado boolean) returns void
+```
+
+Funções da cobrança (fase 4): `security definer`, donas `postgres`, `search_path = pg_catalog, public, pg_temp`, `execute` só para o `app_system`. Quem chama já conferiu a sessão e o perfil.
+
+```sql
+aplicar_assinatura_asaas(conta, p_customer_id, p_subscription_id)  -- ids do Asaas; limpa acesso_ate e cancelamento_pedido_em
+aplicar_situacao_assinatura(conta, p_status, p_vencimento_em_aberto) -- resultado de situacaoAssinatura (src/regras/assinatura.ts)
+agendar_cancelamento(conta, p_acesso_ate)  -- cancelamento_pedido_em = now(); na desistência, p_acesso_ate nulo
+desfazer_cancelamento(conta)               -- "voltar a assinar"
+trocar_plano(conta, p_plano) returns int   -- para o Simples: desativa F e C e revoga convites antes; devolve os desativados
+definir_cortesia(conta, p_plano, p_ativa_ate, p_admin_id) -- confere "adminSistema" do p_admin_id, recusa data nova no
+                                           -- passado (repetir a atual é aceito), p_plano nulo mantém, p_ativa_ate nulo
+                                           -- encerra; grava auditoria (entidade cortesia, antes e depois)
 ```
 
 ## 5. Políticas RLS (resumo)
 
 | Tabela | Ler | Gravar |
 |---|---|---|
-| contas | membro ativo | gestor (só `nome_escritorio`); plano, status e `ativa_ate` só pelo sistema |
+| contas | membro ativo (só as colunas das telas) | gestor (só `nome_escritorio`); cobrança só pelas funções do §4 |
 | contas_config | gestor | gestor + `conta_ativa` |
-| membros | gestor e funcionária da conta; o próprio usuário | update de `status`: gestor desativa F e C, funcionária desativa C, ninguém desativa gestor; insert só por `aceitar_convite` e pelo cadastro |
+| membros | gestor e funcionária da conta; o próprio usuário | `lembrete_email` só por `definir_lembrete_email`; update de `status`: gestor desativa F e C, funcionária desativa C, ninguém desativa gestor; insert só por `aceitar_convite` e pelo cadastro |
 | convites | gestor e funcionária (sem `token_hash`) | gestor convida F e C, funcionária convida C, + `conta_ativa` |
 | corretores | gestor, funcionária | gestor, funcionária + `conta_ativa` |
 | clientes | gestor, funcionária; corretor onde `corretor_id = meu_corretor_id` | gestor, funcionária + `conta_ativa` |

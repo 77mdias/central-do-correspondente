@@ -11,6 +11,20 @@ export async function novoContexto(browser: Browser) {
   return browser.newContext({ locale: "pt-BR", extraHTTPHeaders: { "cf-connecting-ip": `203.0.113.${ip}` } });
 }
 
+/** Libera a conta até 2099 como o `pnpm conta:liberar`, em nome de um administrador de teste. */
+export async function liberarParaTeste(alvo: string) {
+  const dono = new Pool({ connectionString: URL_OWNER_E2E });
+  try {
+    await dono.query(
+      `insert into "user" (name, email, "emailVerified", "adminSistema") values ('Admin e2e', 'admin-e2e@exemplo.com', true, true)
+       on conflict (email) do nothing`,
+    );
+    return await liberarConta(dono, alvo, "2099-12-31", "admin-e2e@exemplo.com");
+  } finally {
+    await dono.end();
+  }
+}
+
 /** Gestora com escritório criado pela API de cadastro, e-mail confirmado pelo Mailpit e conta liberada; já logada em `page`. */
 export async function gestoraLiberada(page: Page, nomeEscritorio: string, plano: "simples" | "com_corretores" = "com_corretores") {
   const email = `g-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@exemplo.com`;
@@ -21,9 +35,7 @@ export async function gestoraLiberada(page: Page, nomeEscritorio: string, plano:
   expect(r.ok(), await r.text()).toBe(true);
   await page.goto(await ultimoLink(email, "verify-email"));
   await expect(page.getByText("E-mail confirmado")).toBeVisible();
-  const dono = new Pool({ connectionString: URL_OWNER_E2E });
-  expect(await liberarConta(dono, email, "2099-12-31")).toMatchObject({ ok: true });
-  await dono.end();
+  expect(await liberarParaTeste(email)).toMatchObject({ ok: true });
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha").fill("senha-forte-1");
   await page.getByRole("button", { name: "Entrar" }).click();

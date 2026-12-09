@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { withUser } from "../../worker/db";
-import { type Cenario, como, criarCenario, criarConta, criarMembro, criarUsuario, linha, poolApp, poolSystem } from "./ajudantes";
+import { type Cenario, como, criarCenario, criarConta, criarMembro, criarUsuario, linha, poolApp, poolOwner, poolSystem } from "./ajudantes";
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../fixtures/importacao-normalizada.json", import.meta.url), "utf8"));
 
@@ -103,7 +103,7 @@ test("gestor de outra conta não importa nesta", async () => {
 });
 
 test("conta pendente não importa", async () => {
-  await poolSystem.query("update contas set status_assinatura = 'pendente', ativa_ate = null where id = $1", [conta]);
+  await poolOwner.query("update contas set status_assinatura = 'pendente', ativa_ate = null where id = $1", [conta]);
   await expect(importar(gestor, conta)).rejects.toThrow(/conta_inativa/);
 });
 

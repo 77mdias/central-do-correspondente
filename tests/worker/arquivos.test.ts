@@ -1,6 +1,6 @@
 import type { ArquivoResumo, ClienteLista, Ficha } from "../../src/tipos-api";
 import { tipoPeloConteudo } from "../../worker/rotas/arquivos";
-import { criarCenario, poolSystem } from "../db/ajudantes";
+import { criarCenario, poolOwner, poolSystem } from "../db/ajudantes";
 import { corretorLogado, escritorio, hojeBanco } from "./cenario";
 
 beforeEach(async () => {
@@ -129,7 +129,7 @@ test("conta pendente não anexa nem remove (403)", async () => {
   const e = await escritorio();
   const id = await cliente(e);
   const a = (await (await anexar(e, id, form("rg", PDF))).json()) as ArquivoResumo;
-  await poolSystem.query("update contas set ativa_ate = null, status_assinatura = 'pendente' where id = $1", [e.conta]);
+  await poolOwner.query("update contas set ativa_ate = null, status_assinatura = 'pendente' where id = $1", [e.conta]);
   expect((await anexar(e, id, form("cpf", PDF))).status).toBe(403);
   expect((await e.req(`/api/contas/${e.conta}/arquivos/${a.id}`, { method: "DELETE", cookie: e.g })).status).toBe(403);
 });
@@ -196,7 +196,7 @@ test("corretor desativado: anexar e link dão 404, sem auditoria", async () => {
 
 test("conta pendente: corretor lê o portal, mas anexar dá 403", async () => {
   const { e, k, meu } = await comCorretor();
-  await poolSystem.query("update contas set ativa_ate = null, status_assinatura = 'pendente' where id = $1", [e.conta]);
+  await poolOwner.query("update contas set ativa_ate = null, status_assinatura = 'pendente' where id = $1", [e.conta]);
   expect((await e.req(`/api/contas/${e.conta}/portal/clientes`, { cookie: k.cookie })).status).toBe(200);
   expect((await anexar(e, meu, form("rg", PDF), k.cookie)).status).toBe(403);
 });

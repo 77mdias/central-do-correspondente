@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Marca } from "@/componentes/ui";
-import { TERMOS_VERSAO } from "@/regras/planos";
+import { formatarReaisCurto } from "@/regras/dinheiro";
+import { PLANOS, TERMOS_VERSAO } from "@/regras/planos";
 
 // Texto v1 dos Termos de Uso e da Política de Privacidade (RF-67, P-12). Rascunho escrito a partir das
 // decisões D-05, D-07, D-08, D-11, D-12, D-21, D-22, D-25 e D-41; precisa da revisão dos sócios, de
@@ -83,8 +84,8 @@ export function Termos() {
 
       <Secao titulo="3. Planos e pagamento">
         <p>
-          A assinatura é mensal, por escritório: plano Simples (R$ 99 por mês, só o gestor; corretores ficam como cadastro, sem acesso) ou plano
-          Com corretores (R$ 149 por mês, gestor, uma funcionária e corretores ilimitados com acesso ao portal). A cobrança é feita pelo Asaas, nas
+          A assinatura é mensal, por escritório: plano Simples ({formatarReaisCurto(PLANOS.simples.precoCentavos)} por mês, só o gestor; corretores ficam como cadastro, sem acesso) ou plano
+          Com corretores ({formatarReaisCurto(PLANOS.com_corretores.precoCentavos)} por mês, gestor, uma funcionária e corretores ilimitados com acesso ao portal). A cobrança é feita pelo Asaas, nas
           formas de pagamento oferecidas no momento da assinatura.
         </p>
         <p>

@@ -1,0 +1,7 @@
+# Cabeçalhos do HTML e dos arquivos estáticos (servidos pelos assets do Worker). As respostas de /api/* não passam
+# por aqui: o nosniff delas sai do worker/app.ts. Sem 'unsafe-inline': nada de <style> ou <script> no HTML.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

@@ -6,7 +6,7 @@ import type { Env } from "./env";
 import { rotinaAnexos } from "./rotinas/anexos";
 import { criarS3 } from "./s3";
 
-/** Cron diário (wrangler.jsonc, 6h UTC = 3h de Brasília): rotina de anexos (RF-27). */
+/** Cron das 6h UTC (3h de Brasília): rotina de anexos (RF-27). */
 async function rotinasDiarias(env: Env) {
   const pools = abrirPools(env);
   try {
@@ -22,7 +22,8 @@ async function rotinasDiarias(env: Env) {
 
 export default {
   fetch: criarApp().fetch,
-  scheduled(_evento, env, ctx) {
-    ctx.waitUntil(rotinasDiarias(env));
+  scheduled(evento, env, ctx) {
+    // um cron por rotina (wrangler.jsonc); o das 11h UTC é o lembrete diário, que chega no PR 8
+    if (evento.cron === "0 6 * * *") ctx.waitUntil(rotinasDiarias(env));
   },
 } satisfies ExportedHandler<Env>;
