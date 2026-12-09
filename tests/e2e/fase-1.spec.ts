@@ -1,7 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { Pool } from "pg";
-import { liberarConta } from "../../scripts/conta-liberar";
-import { URL_OWNER_E2E } from "../test-env";
+import { liberarParaTeste } from "./ajudantes";
 import { ultimoLink } from "./mailpit";
 
 test("escritório nasce, é liberado e recebe a funcionária", async ({ page, browser }) => {
@@ -27,9 +25,7 @@ test("escritório nasce, é liberado e recebe a funcionária", async ({ page, br
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByText("Conta aguardando liberação")).toBeVisible();
 
-  const dono = new Pool({ connectionString: URL_OWNER_E2E });
-  expect(await liberarConta(dono, gestora, "2099-12-31")).toMatchObject({ ok: true });
-  await dono.end();
+  expect(await liberarParaTeste(gestora)).toMatchObject({ ok: true });
   await page.reload();
   await expect(page.getByRole("heading", { name: "Souza Correspondente" })).toBeVisible();
   await expect(page.getByText("Conta aguardando liberação")).toHaveCount(0);

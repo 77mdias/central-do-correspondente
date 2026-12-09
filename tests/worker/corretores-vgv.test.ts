@@ -1,5 +1,5 @@
 import type { Corretor, Vgv } from "../../src/tipos-api";
-import { criarCenario, poolSystem } from "../db/ajudantes";
+import { criarCenario, poolOwner } from "../db/ajudantes";
 import { escritorio } from "./cenario";
 
 beforeEach(async () => {
@@ -102,7 +102,7 @@ test("funcionária não vê VGV nem muda percentual (403); outra conta, 404", as
 test("percentual inválido dá 400; conta pendente não muda (403)", async () => {
   const e = await escritorio();
   expect((await e.req(`/api/contas/${e.conta}/percentual`, { method: "PUT", body: { percentual: 101 }, cookie: e.g })).status).toBe(400);
-  await poolSystem.query("update contas set ativa_ate = null, status_assinatura = 'pendente' where id = $1", [e.conta]);
+  await poolOwner.query("update contas set ativa_ate = null, status_assinatura = 'pendente' where id = $1", [e.conta]);
   expect((await e.req(`/api/contas/${e.conta}/percentual`, { method: "PUT", body: { percentual: 2 }, cookie: e.g })).status).toBe(403);
   expect((await e.req(`/api/contas/${e.conta}/corretores`, { body: { nome: "X" }, cookie: e.g })).status).toBe(403);
 });

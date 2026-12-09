@@ -1,4 +1,4 @@
-import { type Cenario, como, criarCenario, linha, poolSystem } from "./ajudantes";
+import { type Cenario, como, criarCenario, linha, poolOwner, poolSystem } from "./ajudantes";
 
 let s: Cenario;
 beforeEach(async () => {
@@ -25,8 +25,8 @@ test("arquivo acima de 20 MB é recusado", async () => {
 });
 
 test("a mesma cópia do protótipo não entra em duas contas (D-40)", async () => {
-  await poolSystem.query("update contas set prototipo_origem = 'x' where id = $1", [s.contaA]);
-  await expect(poolSystem.query("update contas set prototipo_origem = 'x' where id = $1", [s.contaB])).rejects.toThrow(/unique|duplicate/);
+  await poolOwner.query("update contas set prototipo_origem = 'x' where id = $1", [s.contaA]);
+  await expect(poolOwner.query("update contas set prototipo_origem = 'x' where id = $1", [s.contaB])).rejects.toThrow(/unique|duplicate/);
 });
 
 test("gestor e funcionária registram 'ver' na própria conta", async () => {
