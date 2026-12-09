@@ -3,12 +3,12 @@ import { Link } from "react-router";
 import { cn } from "@/lib/cn";
 import { LOGO } from "./logo";
 
-// Componentes base no padrão Mesa de Controle Editorial (Host Grotesk + JetBrains Mono, border-first).
+// Componentes base do sistema visual (docs/DESIGN-SISTEMA.md): Host Grotesk + JetBrains Mono, separação por tom e borda fina.
 
 type Variante = "primario" | "secundario" | "perigo" | "fantasma";
 const VARIANTES: Record<Variante, string> = {
-  primario: "bg-marca text-marca-texto hover:bg-marca-forte active:translate-y-px",
-  secundario: "border border-borda bg-superficie text-texto hover:border-borda-campo hover:bg-superficie-sutil",
+  primario: "bg-marca text-marca-texto hover:bg-marca-forte",
+  secundario: "border border-borda-campo text-texto hover:bg-superficie-sutil",
   perigo: "border border-perigo text-perigo hover:bg-superficie-sutil",
   fantasma: "text-texto hover:bg-superficie-sutil",
 };
@@ -41,7 +41,7 @@ export function Botao({
       disabled={disabled || carregando}
       aria-busy={carregando || undefined}
       className={cn(
-        "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors disabled:opacity-60",
+        "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors duration-[120ms] active:translate-y-px disabled:opacity-60",
         VARIANTES[variante],
         className,
       )}
@@ -68,7 +68,7 @@ export function Campo({
         {...p}
         aria-invalid={erro ? true : undefined}
         aria-describedby={descr}
-        className="min-h-11 rounded-[6px] border border-borda-campo bg-superficie px-3 text-base text-texto transition-colors placeholder:text-texto-2/70 aria-invalid:border-perigo"
+        className="min-h-11 rounded-lg border border-borda-campo bg-fundo px-3 text-base text-texto transition-colors placeholder:text-texto-3 aria-invalid:border-perigo"
       />
       {dica && <p id={`${id}-dica`} className="text-sm text-texto-2">{dica}</p>}
       {erro && <p id={`${id}-erro`} className="text-sm text-perigo">{erro}</p>}
@@ -77,14 +77,14 @@ export function Campo({
 }
 
 export function Cartao({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn("rounded-xl border border-borda bg-superficie p-6", className)}>{children}</div>;
+  return <div className={cn("rounded-lg border border-borda bg-superficie-sutil p-6", className)}>{children}</div>;
 }
 
 const TONS = {
   info: "border-borda bg-superficie text-texto",
   atencao: "border-transparent bg-aviso-fundo text-aviso-texto",
   ok: "border-transparent bg-ok-fundo text-ok-texto",
-  erro: "border-perigo text-perigo bg-superficie",
+  erro: "border-perigo bg-perigo-fundo text-perigo",
 };
 
 export function Aviso({ tom = "info", children, className }: { tom?: keyof typeof TONS; children: ReactNode; className?: string }) {
@@ -95,7 +95,7 @@ export function Aviso({ tom = "info", children, className }: { tom?: keyof typeo
   );
 }
 
-/** Tela de formulário centralizada (cadastro, login, convite) alinhada à estética editorial. */
+/** Tela de formulário centralizada (cadastro, login, convite). */
 export function TelaSimples({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-4 py-10">
@@ -108,7 +108,7 @@ export function TelaSimples({ titulo, children }: { titulo: string; children: Re
           Página inicial
         </Link>
       </div>
-      <div className="rounded-xl border border-borda bg-superficie p-6 sm:p-7 flex flex-col gap-5">
+      <div className="flex flex-col gap-5 rounded-lg border border-borda bg-superficie p-6 sm:p-7">
         <h1 className="text-2xl font-medium tracking-[-0.03em] text-texto">{titulo}</h1>
         {children}
       </div>

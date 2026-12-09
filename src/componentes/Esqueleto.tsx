@@ -33,7 +33,7 @@ export function OssosLista({ linhas = 3 }: { linhas?: number }) {
     <div role="status" className="flex flex-col gap-2">
       <span className="sr-only">Carregando…</span>
       <i aria-hidden="true" className="osso h-4 w-24" />
-      <div aria-hidden="true" className="divide-y divide-borda rounded-xl border border-borda bg-superficie">
+      <div aria-hidden="true" className="divide-y divide-borda rounded-lg border border-borda bg-superficie">
         {Array.from({ length: linhas }, (_, i) => (
           <div key={i} className="flex items-center gap-6 p-3.5">
             <i className="osso h-3.5 w-32" />
