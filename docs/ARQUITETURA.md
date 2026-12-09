@@ -51,7 +51,7 @@ flowchart LR
 - Cliente do Better Auth (`better-auth/react`) só para sessão: entrar, sair, confirmar e-mail, recuperar senha.
 - **Zod** para validar formulários (CPF/CNPJ, telefone, e-mail) com os mesmos esquemas usados pelo Worker (`src/regras/esquemas.ts`).
 - `src/regras/`: funções puras das regras de exibição (ativo, parado, situação da cobrança, mensagens de WhatsApp, documentos, planos). Testadas com Vitest.
-- Visual: Tailwind v4 + shadcn/ui com tokens claro/escuro em variáveis CSS; o visual do protótipo entra nesses tokens na fase 2.
+- Visual: Tailwind v4 + shadcn/ui com tokens em variáveis CSS (só tema escuro, `docs/DESIGN-SISTEMA.md`); o visual do protótipo entra nesses tokens na fase 2.
 - **PWA:** manifest, ícones e service worker (cache do app + recebimento de push).
 - Redução de fotos acima de 2,5 MB no navegador (canvas → JPG 2.200 px). HEIC precisa de conversão por biblioteca no navegador, porque só o Safari decodifica HEIC nativamente.
 - Relatório de VGV: planilha (.xlsx) e PDF gerados no navegador a partir da view de remuneração, só para o gestor.

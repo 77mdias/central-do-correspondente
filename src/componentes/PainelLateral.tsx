@@ -20,7 +20,7 @@ export function PainelLateral({ aberto, aoFechar, titulo, children }: { aberto: 
       aria-label={titulo}
       onClose={aoFechar}
       onClick={(e) => e.target === ref.current && aoFechar()}
-      className="m-0 ml-auto h-dvh max-h-none w-full max-w-none border-l border-borda bg-fundo p-0 text-texto backdrop:bg-black/40 sm:w-[40rem]"
+      className="m-0 ml-auto h-dvh max-h-none w-full max-w-none border-l border-borda bg-fundo p-0 text-texto backdrop:bg-black/60 sm:w-[40rem]"
     >
       {aberto && (
         <div className="flex min-h-full flex-col">

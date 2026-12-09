@@ -5,7 +5,7 @@ import { formatarReais, lerReais } from "@/regras/dinheiro";
 import { cn } from "@/lib/cn";
 
 const CLASSE_ENTRADA =
-  "min-h-11 w-full rounded-[6px] border border-borda-campo bg-superficie px-3 text-base text-texto placeholder:text-texto-2/70 disabled:opacity-70 aria-invalid:border-perigo";
+  "min-h-11 w-full rounded-lg border border-borda-campo bg-fundo px-3 text-base text-texto placeholder:text-texto-3 disabled:opacity-70 aria-invalid:border-perigo";
 
 function useLocal<T>(servidor: T) {
   const [valor, setValor] = useState(servidor);
