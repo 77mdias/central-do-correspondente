@@ -8,30 +8,13 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/HostGrotesk-latin.woff2" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet" />
-    <!-- Casca de carregamento: a regra fica aqui, e não no CSS do app, para valer desde o primeiro quadro. -->
-    <style>
-      #pre { display: none; }
-      #raiz:empty + #pre { display: block; }
-      html:not([data-casca="app"]) [data-pre="app"],
-      html:not([data-casca="landing"]) [data-pre="landing"],
-      html:not([data-casca="simples"]) [data-pre="simples"] { display: none; }
-    </style>
-    <script>
-      // Qual casca mostrar antes do JS. Mesma regra das rotas (src/rotas.tsx) e mesma chave de consultas.ts (sessaoProvavel).
-      (function () {
-        var p = location.pathname, sessao = false;
-        try { sessao = !!localStorage.getItem("sessaoProvavel"); } catch (e) {}
-        document.documentElement.dataset.casca =
-          p === "/landing" || (p === "/" && !sessao) ? "landing" : p === "/" || p === "/escritorios" || p.indexOf("/e/") === 0 ? "app" : "simples";
-      })();
-    </script>
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/JetBrainsMono-latin.woff2" />
+    <!-- Casca de carregamento: o script escolhe a casca antes do JS do app; as regras ficam no src/index.css. -->
+    <script src="/casca.js"></script>
   </head>
   <body>
     <!-- Sem espaço dentro de #raiz: enquanto ela está vazia (antes do JS e enquanto a sessão carrega),
-         o CSS acima mostra a casca #pre da tela que vai abrir. O React escolhe a casca em Carregando (Esqueleto.tsx). -->
+         o CSS da casca (src/index.css) mostra a casca #pre da tela que vai abrir. O React escolhe a casca em Carregando (Esqueleto.tsx). -->
     <div id="raiz"></div>
     <div id="pre">
       <p class="sr-only" role="status">Carregando…</p>

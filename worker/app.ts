@@ -19,6 +19,12 @@ import { rotasVgv } from "./rotas/vgv";
 export function criarApp(deps: { enviarEmail?: EnviarEmail } = {}) {
   const app = new Hono<AppTipos>();
 
+  // O public/_headers não vale para o que o Worker responde: o nosniff de /api/* sai daqui (inclusive 404 e erro).
+  app.use("/api/*", async (c, next) => {
+    await next();
+    c.header("X-Content-Type-Options", "nosniff");
+  });
+
   app.get("/api/saude", (c) => c.json({ ok: true }));
 
   // Por pedido: conexões, Better Auth, envio de e-mail (depois da resposta) e a sessão.
