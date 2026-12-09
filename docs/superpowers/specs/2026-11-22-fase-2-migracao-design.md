@@ -64,7 +64,7 @@ A fase 2 põe a rotina inteira do escritório no app: clientes, ficha, documento
 
 ## 6. Telas
 
-As telas seguem o protótipo em conteúdo, textos, ordem e comportamento. A identidade visual é a do app que já está no ar (tokens de `src/index.css`, padrão de `DESIGN.md`), e não as cores e fontes do protótipo (escolha 1 da seção 16).
+As telas seguem o protótipo em conteúdo, textos, ordem e comportamento. A identidade visual é a do app que já está no ar (tokens de `src/index.css`, padrão de `docs/DESIGN-SISTEMA.md`), e não as cores e fontes do protótipo (escolha 1 da seção 16).
 
 | Tela | Rota | Quem | Do protótipo |
 |---|---|---|---|
