@@ -137,3 +137,122 @@ export const esquemaPercentual = z.object({
     .max(100, "De 0 a 100")
     .refine((p) => Math.abs(Math.round(p * 1000) - p * 1000) < 1e-6, "No máximo 3 casas decimais"),
 });
+
+// ── Fase 4: contrato das rotas novas (docs/ARQUITETURA.md, "Fase 4") ─────
+// Pedidos e respostas. As rotas chegam do PR 2 em diante; até lá a SPA usa mock neste formato.
+
+const PLANO = z.enum(["simples", "com_corretores"]);
+const PERFIL = z.enum(["gestor", "funcionaria", "corretor"]);
+export const STATUS_ASSINATURA = z.enum(["pendente", "ativa", "em_atraso", "suspensa", "cancelada"]);
+const diaIso = z.iso.date();
+const instante = z.iso.datetime({ offset: true });
+const centavosInt = z.int().min(0);
+/** Link do Asaas (fatura ou estorno): o Worker só devolve https em asaas.com ou subdomínio dele. */
+const urlAsaas = z.url({ protocol: /^https$/, hostname: /^(.+\.)?asaas\.com$/ });
+
+/** `GET /api/eu`, por escritório: o que já vinha e o estado da assinatura para as faixas. */
+export const esquemaEscritorioResumo = z.object({
+  contaId: z.uuid(),
+  nomeEscritorio: z.string(),
+  perfil: PERFIL,
+  plano: PLANO,
+  statusAssinatura: STATUS_ASSINATURA,
+  ativa: z.boolean(), // pode gravar (conta_ativa)
+  ativaAte: diaIso.nullable(), // cortesia
+  faturaVencidaEm: diaIso.nullable(), // vencimento_em_aberto
+  acessoAte: diaIso.nullable(), // fim do período pago com cancelamento agendado
+  cancelamentoAgendado: z.boolean(),
+  exclusaoEm: diaIso.nullable(), // conta cancelada: dia em que os dados serão apagados (retenção de 90 dias)
+});
+
+export const esquemaEu = z.object({
+  usuario: z.object({ id: z.uuid(), nome: z.string(), email: z.email(), adminSistema: z.boolean() }),
+  escritorios: z.array(esquemaEscritorioResumo),
+  termosPendentes: z.boolean(),
+});
+
+/** Situação de uma fatura como a tela mostra (traduzida do status do Asaas no Worker). */
+export const STATUS_FATURA = z.enum(["em_aberto", "vencida", "paga", "estornada"]);
+export const STATUS_ESTORNO = z.enum(["em_processamento", "estornado", "recusado"]);
+const estorno = z.object({ status: STATUS_ESTORNO, url: urlAsaas.optional() }); // url: boleto, o pagador informa a conta no Asaas
+
+/** `GET /api/contas/:contaId/assinatura` (só gestor). Datas de calendário em `AAAA-MM-DD`. */
+export const esquemaAssinatura = z.object({
+  plano: PLANO,
+  status: STATUS_ASSINATURA,
+  valorCentavos: centavosInt,
+  documentoMascarado: z.string(), // CPF/CNPJ do titular, só com os últimos dígitos
+  proximoVencimento: diaIso.nullable(),
+  ultimaFatura: z
+    .object({ vencimento: diaIso, valorCentavos: centavosInt, status: STATUS_FATURA, url: urlAsaas })
+    .nullable(),
+  canceladaEm: instante.nullable(),
+  acessoAte: diaIso.nullable(),
+  primeiroPagamentoEm: diaIso.nullable(),
+  podeDesistir: z.boolean(), // 7 dias do primeiro pagamento (CDC art. 49), calculado no servidor
+  estorno: estorno.nullable(),
+});
+
+/** `POST …/assinatura`: pagar ou assinar de novo; repetir devolve a mesma fatura. */
+export const esquemaFaturaUrl = z.object({ faturaUrl: urlAsaas });
+/** `POST …/assinatura/conferir` ("Já paguei") e `POST …/assinatura/retomar`. */
+export const esquemaStatusAssinatura = z.object({ status: STATUS_ASSINATURA });
+/** 429 do "Já paguei": no máximo 1 conferência a cada 30 s por conta. */
+export const esquemaAguarde = z.object({ erro: z.literal("aguarde"), tentarEm: instante });
+
+export const esquemaTrocarPlano = z.object({ plano: PLANO });
+export const esquemaPlanoTrocado = z.object({ plano: PLANO, desativados: z.int().min(0) });
+
+/** Motivo do cancelamento: só lista fechada, nunca texto livre. "Prefiro não dizer" = sem motivo. */
+export const MOTIVOS_CANCELAMENTO = ["preco", "nao_usou", "faltou_recurso", "outro_sistema", "outro"] as const;
+export const esquemaCancelar = z.object({ motivo: z.enum(MOTIVOS_CANCELAMENTO).optional() }).strict();
+export const esquemaCancelado = z.object({ acessoAte: diaIso });
+export const esquemaDesistencia = z.object({ estorno });
+
+/** 403 de escrita em conta que não grava (pendente, suspensa, cancelada ou cortesia vencida). */
+export const esquemaContaSomenteLeitura = z.object({ erro: z.literal("conta_somente_leitura"), status: STATUS_ASSINATURA });
+
+/** Painel do sistema: `GET /api/sistema/contas?busca=&status=`. */
+export const esquemaBuscaContasSistema = z.object({
+  busca: z.string().trim().max(120).optional(),
+  status: STATUS_ASSINATURA.optional(),
+});
+export const esquemaContasSistema = z.object({
+  contas: z.array(
+    z.object({
+      id: z.uuid(),
+      nomeEscritorio: z.string(),
+      emailGestor: z.email().nullable(),
+      documentoMascarado: z.string(),
+      plano: PLANO,
+      status: STATUS_ASSINATURA,
+      ativaAte: diaIso.nullable(),
+      criadaEm: instante,
+    }),
+  ),
+  contagem: z.record(STATUS_ASSINATURA, z.int().min(0)),
+});
+/** `PATCH /api/sistema/contas/:id`: `ativaAte: null` encerra a cortesia; ausente mantém. */
+export const esquemaCortesia = z
+  .object({ plano: PLANO.optional(), ativaAte: diaIso.nullable().optional() })
+  .strict()
+  .refine((o) => Object.keys(o).length > 0, "Nada para salvar");
+
+/** Lembrete diário: inscrição de push deste aparelho (formato do PushSubscription.toJSON()). */
+export const esquemaInscricaoPush = z.object({
+  endpoint: z.url({ protocol: /^https$/ }).max(2000),
+  keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
+});
+export const esquemaRemoverPush = z.object({ endpoint: z.url({ protocol: /^https$/ }).max(2000) });
+/** `GET /api/push/chave`: chave VAPID pública. */
+export const esquemaChavePush = z.object({ chave: z.string() });
+/** `POST /api/push/teste`: aparelhos do usuário que receberam o teste (1 por minuto). */
+export const esquemaTestePush = z.object({ enviados: z.int().min(0) });
+
+/** `GET` e `PUT /api/contas/:contaId/preferencias`, por membro. */
+export const esquemaPreferencias = z.object({ lembreteEmail: z.boolean() });
+
+/** `GET …/vgv/relatorio?de=&ate=` (só gestor). */
+export const esquemaPeriodoRelatorio = z
+  .object({ de: diaIso, ate: diaIso })
+  .refine((p) => p.de <= p.ate, { message: "Período invertido", path: ["ate"] });

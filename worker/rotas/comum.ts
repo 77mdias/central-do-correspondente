@@ -7,6 +7,11 @@ import { erroDoBanco, withUser } from "../db";
 
 export const NAO_ENCONTRADO = { erro: "nao_encontrado" } as const;
 export const SEM_PERMISSAO = { erro: "sem_permissao" } as const;
+/**
+ * Escrita em conta que não grava (pendente, suspensa, cancelada ou cortesia vencida): 403 com o status, para a tela
+ * mostrar o modo leitura em vez de "sem permissão" (fase 4). Corpo: `{ erro: CONTA_SOMENTE_LEITURA, status }`.
+ */
+export const CONTA_SOMENTE_LEITURA = "conta_somente_leitura" as const;
 
 /** Erro de rota com status e corpo (sai como resposta, desfazendo a transação). */
 export class ErroRota extends Error {
