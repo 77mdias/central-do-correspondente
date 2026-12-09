@@ -77,7 +77,7 @@ pnpm test                                    # regras (unidade)
 pnpm test:db                                 # RLS e gatilhos (precisa do Postgres do compose)
 pnpm test:worker                             # rotas da API
 pnpm test:e2e                                # ponta a ponta (Postgres e Mailpit do compose)
-pnpm conta:liberar <email|id> <AAAA-MM-DD>   # libera uma conta pendente
+pnpm conta:liberar <email|id> <AAAA-MM-DD> <email-admin>   # cortesia (o 3º e-mail é de um adminSistema)
 ```
 
 E-mails locais: Mailpit em http://localhost:8028.
