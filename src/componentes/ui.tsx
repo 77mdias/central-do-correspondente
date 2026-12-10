@@ -162,15 +162,21 @@ export function Dialogo({
   enviando?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const quemAbriu = useRef<HTMLElement | null>(null);
   const idTitulo = useId();
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (aberto && !d.open) {
+      quemAbriu.current = document.activeElement as HTMLElement | null;
       d.showModal();
-      d.querySelector<HTMLElement>("[data-foco-inicial]")?.focus();
+      (d.querySelector<HTMLElement>("[data-foco-inicial]") ?? d.querySelector<HTMLElement>("button, a[href], input, select, textarea"))?.focus();
     }
-    if (!aberto && d.open) d.close();
+    if (!aberto && d.open) {
+      d.close();
+      // o navegador já devolve o foco ao fechar; devolvemos também, para valer em todo navegador
+      quemAbriu.current?.focus();
+    }
   }, [aberto]);
 
   return (
