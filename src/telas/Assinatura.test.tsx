@@ -10,7 +10,9 @@ import { type Assinatura, chaveAssinatura, type EscritorioConta } from "@/consul
 import { FORNECEDOR } from "@/regras/fornecedor";
 import { ConteudoAssinatura, DialogoCancelar, DialogoTrocarPlano } from "./Assinatura";
 
-// Sem DOM no Vitest (sem jsdom no projeto): os estados são conferidos no HTML renderizado com os dados já no cache.
+// Em Node, sem DOM: os estados são conferidos no HTML renderizado com os dados já no cache (cliques e foco em Assinatura.dialogos.test.tsx).
+
+afterEach(() => vi.unstubAllEnvs());
 
 const URL_FATURA = "https://www.asaas.com/i/abc";
 const base: Assinatura = {
@@ -55,6 +57,7 @@ test("o fornecedor ainda não preenchido (P-10) não aparece em lugar nenhum", (
 });
 
 test("A. aguardando pagamento sem venda aberta: resumo e aviso, sem botão de pagar", () => {
+  vi.stubEnv("DEV", false); // build de produção: sem o fornecedor, o Asaas de produção recusa (fornecedor_pendente)
   const h = tela({ status: "pendente", ultimaFatura: null, proximoVencimento: null }, { statusAssinatura: "pendente", ativa: false });
   expect(h).toContain("Falta pouco: pague a assinatura para liberar o escritório");
   expect(h).toContain("Resumo do contrato");
@@ -62,6 +65,13 @@ test("A. aguardando pagamento sem venda aberta: resumo e aviso, sem botão de pa
   expect(h).not.toContain("Pagar R$");
   expect(h).not.toContain("Já paguei");
   expect(h).toContain('aria-current="step"');
+});
+
+test("A. em desenvolvimento (sandbox do Asaas) o pagamento abre mesmo sem o fornecedor", () => {
+  const h = tela({ status: "pendente", ultimaFatura: null, proximoVencimento: null }, { statusAssinatura: "pendente", ativa: false });
+  expect(h).not.toContain("A venda ainda não está aberta");
+  expect(h).toContain("Pagar R$ 149,00");
+  expect(h).toContain("Já paguei");
 });
 
 test("ativa: selo, vencimento, fatura em nova aba, trocar plano e cancelar à vista", () => {

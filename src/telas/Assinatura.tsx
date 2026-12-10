@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router";
@@ -111,7 +112,8 @@ export function ConteudoAssinatura({ escritorio }: { escritorio: EscritorioConta
     setAviso(mensagem);
     return atualizar();
   };
-  const vendaAberta = FORNECEDOR.preenchido;
+  // mesma regra do servidor (recusaCobranca): o sandbox do Asaas, usado em desenvolvimento, cobra sem o fornecedor
+  const vendaAberta = FORNECEDOR.preenchido || import.meta.env.DEV;
 
   return (
     <div className="flex max-w-[45rem] flex-col gap-6">

@@ -1,15 +1,14 @@
-/// <reference types="vite/client" />
 import { useQuery } from "@tanstack/react-query";
 import type { z } from "zod";
-import { api, ErroApi } from "./api";
+import { api } from "./api";
 import { esquemaAssinatura, type esquemaEscritorioResumo } from "./regras/esquemas";
 import type { EscritorioResumo } from "./tipos-api";
 
 export type Assinatura = z.infer<typeof esquemaAssinatura>;
 
 /**
- * Escritório como vem de `/api/eu`, com os campos da fase 4 opcionais: o tipo `Eu` muda no PR 2 do Backend
- * e, até lá, a API ainda não os manda. As telas toleram a ausência.
+ * Escritório como vem de `/api/eu`. Os campos da fase 4 chegam no `EscritorioResumo` com o PR 2 (#36); até ele
+ * entrar na main, ficam opcionais aqui e as telas toleram a ausência. Depois, isto é o próprio `EscritorioResumo`.
  */
 export type EscritorioConta = EscritorioResumo &
   Partial<Pick<z.infer<typeof esquemaEscritorioResumo>, "ativaAte" | "faturaVencidaEm" | "acessoAte" | "cancelamentoAgendado" | "exclusaoEm">>;
@@ -21,17 +20,7 @@ export const chaveAssinatura = (contaId: string) => ["assinatura", contaId] as c
  * só entra na tela se for https num domínio do Asaas (E-05).
  */
 export async function chamarAssinatura<T>(esquema: z.ZodType<T>, caminho: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  try {
-    return esquema.parse(await api<unknown>(caminho, init));
-  } catch (e) {
-    // shortcut: as rotas da assinatura são do PR 2 do Backend; até elas existirem, em desenvolvimento o 404 cai
-    // nos dados falsos de src/dev/assinatura-falsa.ts (fora do build de produção). Sai quando o PR 2 entrar.
-    if (import.meta.env.DEV && e instanceof ErroApi && e.status === 404) {
-      const { responder } = await import("./dev/assinatura-falsa");
-      return esquema.parse(responder(caminho, init));
-    }
-    throw e;
-  }
+  return esquema.parse(await api<unknown>(caminho, init));
 }
 
 export const useAssinatura = (contaId: string, ativo = true) =>
