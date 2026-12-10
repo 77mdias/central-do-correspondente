@@ -55,3 +55,14 @@ test("props de servidor fora do catálogo viram null (o Worker não grava)", () 
   expect(propsServidor("asaas_erro", { operacao: "criar cliente 123", codigo_http: 500 })).toBeNull();
   expect(propsServidor("conta_dia_ativo", { extra: 1 } as never)).toBeNull();
 });
+
+test("exportação dos dados (T-24, T-25): só no servidor e só com as props do catálogo", () => {
+  expect(valido(ev("dados_escritorio_exportados"))).toBe(false); // o navegador não grava
+  expect(valido(ev("dados_escritorio_erro", { etapa: "leitura" }))).toBe(false);
+  expect(propsServidor("dados_escritorio_exportados", {})).toEqual({});
+  expect(propsServidor("dados_escritorio_exportados", { clientes: 3 } as never)).toBeNull();
+  expect(propsServidor("dados_escritorio_erro", { etapa: "auditoria" })).toEqual({ etapa: "auditoria" });
+  expect(propsServidor("dados_escritorio_erro", { etapa: "leitura", cpf: "52998224725" } as never)).toBeNull();
+  // etapa não carrega dado de cliente: sem dígitos, @, espaço ou ponto
+  for (const etapa of ["529.982.247-25", "joao@x.com", "João Silva", "11987654321"]) expect(propsServidor("dados_escritorio_erro", { etapa })).toBeNull();
+});

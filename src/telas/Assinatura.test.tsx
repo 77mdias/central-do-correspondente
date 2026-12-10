@@ -82,7 +82,8 @@ test("ativa: selo, vencimento, fatura em nova aba, trocar plano e cancelar à vi
   expect(h).toContain("Trocar para o Simples");
   expect(h).toContain("Cancelar assinatura");
   expect(h).toContain("Exportar dados do escritório");
-  expect(h).toContain("Disponível em breve.");
+  expect(h).not.toContain("Disponível em breve.");
+  expect(h).not.toMatch(/<button[^>]*disabled=""[^>]*>Exportar dados do escritório/);
 });
 
 test("desistência possível: cartão com o prazo de 7 dias", () => {
