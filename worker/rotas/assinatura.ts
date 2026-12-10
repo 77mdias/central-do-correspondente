@@ -47,7 +47,8 @@ async function responder(c: C, conta: string | null, fn: () => Promise<Response>
   } catch (e) {
     if (e instanceof ErroRota) return c.json(e.corpo, e.status);
     if (e instanceof ErroAsaas) {
-      registrarEvento("asaas_erro", conta, { operacao: e.operacao, codigo_http: e.status });
+      // a transação já desfez: o evento vai sozinho, pelo pool
+      await registrarEvento(c.var.pools.system, "asaas_erro", conta, { operacao: e.operacao, codigo_http: e.status }, "gestor");
       registrarErro(`asaas ${e.operacao}`, e, { conta });
       return e.status === 0 && !c.env.ASAAS_API_KEY ? c.json({ erro: "asaas_nao_configurado" }, 503) : c.json({ erro: "asaas_indisponivel" }, 502);
     }
@@ -143,7 +144,7 @@ rotasAssinatura.post("/contas/:contaId/assinatura", async (c) => {
       if (k.status === "cancelada") {
         // assinar de novo: pendente até o pagamento
         await db.query("select aplicar_situacao_assinatura($1, 'pendente', null)", [conta]);
-        registrarEvento("status_conta_mudou", conta, { de: "cancelada", para: "pendente", causa: "reconciliacao" });
+        await registrarEvento(db, "status_conta_mudou", conta, { de: "cancelada", para: "pendente", causa: "reconciliacao" }, "gestor");
       }
       return id;
     });
@@ -195,7 +196,7 @@ rotasAssinatura.post("/contas/:contaId/assinatura/plano", async (c) => {
       }
       const n = (await db.query<{ n: number }>("select trocar_plano($1, $2::plano) as n", [conta, plano])).rows[0]!.n;
       await auditar(db, c, conta, { operacao: "trocar_plano", antes: { plano: k.plano }, depois: { plano } });
-      registrarEvento("plano_trocado", conta, { de: k.plano, para: plano, acessos_desativados: n });
+      await registrarEvento(db, "plano_trocado", conta, { de: k.plano, para: plano, acessos_desativados: n }, "gestor");
       return { plano, desativados: n };
     });
     return c.json(r);
@@ -231,7 +232,7 @@ rotasAssinatura.post("/contas/:contaId/assinatura/cancelar", async (c) => {
         depois: { acesso_ate: fim },
       });
       const primeiro = primeiroPagamentoEm(lida.faturas);
-      registrarEvento("assinatura_cancelada", conta, { motivo: motivo ?? null, dias_desde_ativacao: primeiro ? -diasAte(primeiro, k.hoje) : null });
+      await registrarEvento(db, "assinatura_cancelada", conta, { motivo: motivo ?? null, dias_desde_ativacao: primeiro ? -diasAte(primeiro, k.hoje) : null }, "gestor");
       // sem fatura paga não há período a respeitar: só leitura desde já
       return { acessoAte: fim ?? k.hoje };
     });
@@ -298,8 +299,8 @@ rotasAssinatura.post("/contas/:contaId/assinatura/desistir", async (c) => {
       await db.query("select agendar_cancelamento($1, null)", [conta]);
       await db.query("select aplicar_situacao_assinatura($1, 'cancelada', null)", [conta]);
       await auditar(db, c, conta, { operacao: "desistir", faturas: pagas.map((f) => f.id), antes: { status: k.status }, depois: { status: "cancelada" } });
-      registrarEvento("status_conta_mudou", conta, { de: k.status, para: "cancelada", causa: "reconciliacao" });
-      registrarEvento("desistencia_pedida", conta, { dias_desde_pagamento: -diasAte(primeiro!, k.hoje), forma: formaPagamento(pagas[0]?.billingType) });
+      await registrarEvento(db, "status_conta_mudou", conta, { de: k.status, para: "cancelada", causa: "reconciliacao" }, "gestor");
+      await registrarEvento(db, "desistencia_pedida", conta, { dias_desde_pagamento: -diasAte(primeiro!, k.hoje), forma: formaPagamento(pagas[0]?.billingType) }, "gestor");
       const corpoResp: z.infer<typeof esquemaDesistencia> = { estorno: { status: "em_processamento", ...(url ? { url } : {}) } };
       return corpoResp;
     });

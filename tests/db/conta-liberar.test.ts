@@ -20,6 +20,9 @@ test("libera pelo e-mail do gestor, com auditoria em nome do administrador", asy
   expect(
     await linha("select usuario_id, acao::text, entidade, detalhe->'depois'->>'ativa_ate' as ate from auditoria where conta_id = $1 and entidade = 'cortesia'", [s.contaB]),
   ).toEqual({ usuario_id: admin, acao: "alterar", entidade: "cortesia", ate: "2099-12-31" });
+  // T-14 (telemetria): cortesia definida, pelo administrador, sem dado pessoal
+  expect(await linha("select perfil, props->>'acao' as acao, (props->>'dias')::int > 0 as dias from eventos_produto where conta_id = $1 and nome = 'cortesia_alterada'", [s.contaB]))
+    .toEqual({ perfil: "admin_sistema", acao: "definida", dias: true });
 });
 
 test("e-mail gestor de duas contas não grava e lista", async () => {

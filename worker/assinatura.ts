@@ -107,14 +107,15 @@ export async function aplicarSituacao(
   if (s.convertida) await db.query("select agendar_cancelamento($1, hoje_br())", [conta.id]); // exclusão = hoje + 90
   await db.query("select aplicar_situacao_assinatura($1, $2::status_assinatura, $3::date)", [conta.id, s.status, s.vencimentoEmAberto]);
   if (s.status !== conta.status) {
-    registrarEvento("status_conta_mudou", conta.id, { de: conta.status, para: s.status, causa });
+    await registrarEvento(db, "status_conta_mudou", conta.id, { de: conta.status, para: s.status, causa });
     if (conta.status === "pendente" && s.status === "ativa") {
       const paga = lida!.faturas.find((f) => ["CONFIRMED", "RECEIVED", "RECEIVED_IN_CASH"].includes(f.status));
-      registrarEvento("assinatura_ativada", conta.id, {
+      await registrarEvento(db, "assinatura_ativada", conta.id, {
         plano: conta.plano,
         forma: formaPagamento(paga?.billingType),
-        segundos_desde_cadastro: Math.round((Date.now() - new Date(conta.criadoEm).getTime()) / 1000),
-        ativada_sem_dev: true,
+        segundos_desde_cadastro: Math.max(0, Math.round((Date.now() - new Date(conta.criadoEm).getTime()) / 1000)),
+        // conta que já teve cortesia (painel ou conta:liberar) começou pelas mãos do Jean
+        ativada_sem_dev: !conta.ativaAte,
       });
     }
   }

@@ -13,6 +13,7 @@ import { rotasConvites } from "./rotas/convites";
 import { rotasCorretores } from "./rotas/corretores";
 import { rotasEquipe } from "./rotas/equipe";
 import { rotasEu } from "./rotas/eu";
+import { rotasEventos } from "./rotas/eventos";
 import { rotasImportacao } from "./rotas/importacao";
 import { rotasPortal } from "./rotas/portal";
 import { rotasSistema } from "./rotas/sistema";
@@ -68,24 +69,25 @@ export function criarApp(deps: { enviarEmail?: EnviarEmail; fetchAsaas?: typeof 
     const u = c.var.usuario;
     if (!u || !UUID.test(conta) || LIVRES_DE_LEITURA.test(c.req.path)) return next();
     const r = await withUser(c.var.pools.app, u.id, (db) =>
-      db.query<{ membro: boolean; ativa: boolean; status: string }>(
-        `select meu_perfil($1) is not null as membro, conta_ativa($1) as ativa, (select status_assinatura from contas where id = $1) as status`,
+      db.query<{ perfil: "gestor" | "funcionaria" | "corretor" | null; ativa: boolean; status: string }>(
+        `select meu_perfil($1)::text as perfil, conta_ativa($1) as ativa, (select status_assinatura from contas where id = $1) as status`,
         [conta],
       ),
     );
-    const { membro, ativa, status } = r.rows[0]!;
-    if (!membro) return next();
-    const rota = `${c.req.method} ${c.req.path.replace(/[0-9a-f-]{36}/gi, ":id")}`;
+    const { perfil, ativa, status } = r.rows[0]!;
+    if (!perfil) return next();
+    const system = c.var.pools.system;
     if (!ativa) {
-      registrarEvento("gravacao_recusada_leitura", conta, { rota });
+      const rota = `${c.req.method} ${c.req.path.replace(/[0-9a-f-]{36}/gi, ":id")}`;
+      await registrarEvento(system, "gravacao_recusada_leitura", conta, { rota }, perfil);
       return c.json({ erro: "conta_somente_leitura", status }, 403);
     }
     // KPI norte: primeira gravação do dia na conta (fuso de Brasília), sem consultar a telemetria a cada escrita
-    const dia = await c.var.pools.system.query(
+    const dia = await system.query(
       "update contas set ultimo_dia_ativo = hoje_br() where id = $1 and ultimo_dia_ativo is distinct from hoje_br() returning id",
       [conta],
     );
-    if (dia.rowCount) registrarEvento("conta_dia_ativo", conta);
+    if (dia.rowCount) await registrarEvento(system, "conta_dia_ativo", conta, {}, perfil);
     return next();
   });
 
@@ -104,6 +106,7 @@ export function criarApp(deps: { enviarEmail?: EnviarEmail; fetchAsaas?: typeof 
   app.route("/api", rotasAssinatura);
   app.route("/api", rotasWebhookAsaas);
   app.route("/api", rotasSistema);
+  app.route("/api", rotasEventos);
 
   app.onError((err, c) => {
     // a rota é o padrão ("/api/contas/:contaId/..."), não o endereço: o do convite leva o token

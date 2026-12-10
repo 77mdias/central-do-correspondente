@@ -93,6 +93,7 @@ Um único Worker (Hono) serve a SPA e expõe a API inteira. A cada pedido ele ab
 | `POST · DELETE /api/push/inscrever` · `GET /api/push/chave` · `POST /api/push/teste` | Inscrição de push do aparelho, chave VAPID pública e envio de teste (1 por minuto) | 4 |
 | `GET /api/sistema/contas?busca=&status=&cortesia=true` · `PATCH /api/sistema/contas/:id` | Painel do sistema (seção abaixo): lista com contagem por status e de cortesia; cortesia e plano por `definir_cortesia` (só `adminSistema`, com segundo fator) | 4 |
 | `POST /api/webhooks/asaas` | Eventos do Asaas (token no cabeçalho `asaas-access-token`): o corpo só dispara a releitura da API | 4 |
+| `POST /api/eventos` · `POST /api/contas/:contaId/eventos` | Telemetria de tela (seção abaixo): visitante sem sessão e membro da conta | 4 |
 
 Contrato da fase 4: os esquemas Zod de pedido e resposta dessas rotas ficam em `src/regras/esquemas.ts` (seção "Fase 4"). Rotas de assinatura em `worker/rotas/assinatura.ts` (só gestor; outro perfil recebe 404), webhook em `worker/rotas/webhook-asaas.ts`.
 
@@ -131,10 +132,29 @@ Comportamento:
 
 **Segundo fator** (M-8): plugin `twoFactor` do Better Auth em `/api/auth/two-factor/*` (sem rota própria): `enable` `{ password }`, `verify-totp` `{ code }` (confirma o cadastro e serve ao login depois de `twoFactorRedirect`), `verify-backup-code` `{ code }`, `generate-backup-codes` `{ password }`. Regras no servidor (`worker/auth.ts`):
 - `trustDevice` é sempre `false` em `verify-*` (hook `before`), seja qual for o corpo: nenhum aparelho fica dispensado do código.
-- `verify-totp` e `verify-backup-code`: 5 tentativas a cada 5 minutos por IP (`rateLimit` no banco), depois `429`. O plugin ainda trava o desafio do login depois de 5 erros e a conta por 15 minutos depois de 10.
+- `verify-totp` e `verify-backup-code`: 5 tentativas a cada 5 minutos por IP (`rateLimit` no banco), depois `429`. No login, o plugin ainda trava o desafio depois de 5 erros e, pela trava declarada em `accountLockout` (5 erros seguidos, de qualquer IP e em qualquer desafio), a conta por 15 minutos: `429` com `code: "ACCOUNT_TEMPORARILY_LOCKED"`, mesmo com o código certo. A trava sai no log (`onde: "auth"`, `evento: "segundo_fator_travado"`, `motivo` e o id do usuário; nunca e-mail, código nem IP) no erro que trava e em cada tentativa recusada enquanto dura.
 - Ao confirmar o cadastro (primeiro `verify-totp` com sessão), as outras sessões do usuário caem (hook `after`); fica só a sessão nova.
 - Segredo TOTP e códigos de recuperação ficam cifrados com o `BETTER_AUTH_SECRET` na tabela `twoFactor` (só `app_system`). Trocar esse segredo invalida os dois: os administradores cadastram o segundo fator de novo.
 - Tirar o `adminSistema` de alguém apaga a linha do segundo fator e desliga `twoFactorEnabled` (gatilho `user_sai_do_admin`).
+
+**Telemetria** (`worker/rotas/eventos.ts`, `worker/telemetria.ts`; catálogo e esquemas em `src/regras/telemetria.ts`; tabela `eventos_produto`, MODELO-DE-DADOS). Sem dado pessoal: nada de `usuario_id`, IP, e-mail, nome, documento nem texto livre. `conta_id`, `perfil` e `status_conta` nunca vêm do corpo: saem da URL conferida, da sessão e da linha da conta. Grava como `app_system` (o `app_user` não tem grant na tabela); retenção de 13 meses na rotina diária.
+
+- Eventos de servidor (`EVENTOS_SERVIDOR`: `cadastro_concluido`, `assinatura_ativada`, `plano_trocado`, `primeiro_cliente_criado`, `gravacao_recusada_leitura`, `asaas_erro`, `cortesia_alterada`, `assinatura_cancelada`, `desistencia_pedida`, `status_conta_mudou`, `conta_dia_ativo`; e, quando as rotas existirem, `email_diario_alterado`, `lembrete_enviado`, `dados_escritorio_*`): só o Worker grava, por `registrarEvento`, dentro da transação da ação quando há uma (atrás de um savepoint). Props fora do catálogo ou erro do banco vão para o log e não derrubam a ação. O navegador não grava nenhum deles.
+- `POST /api/cadastro` aceita `sessaoAnonimaId` (uuid, opcional) para ligar o `cadastro_concluido` ao funil da página de venda; valor inválido é ignorado, nunca recusa o cadastro.
+- `POST /api/eventos` (visitante sem sessão; só `venda_assinar_clicado` e `cadastro_erro_validacao`): `{ sessaoAnonimaId: uuid, eventos: Evento[] }`. Grava `conta_id` nulo, `perfil` `visitante` e o `sessao_anonima_id` nas props. O id é aleatório, guardado no `sessionStorage` (nunca `localStorage` nem cookie) e descartado depois do cadastro.
+- `POST /api/contas/:contaId/eventos` (membro ativo, qualquer perfil; os outros nomes de `EVENTOS_NAVEGADOR`): `{ eventos: Evento[] }`, sem `sessaoAnonimaId`. Vale com a conta em modo leitura (fora da checagem `conta_somente_leitura`).
+- `Evento` = `{ nome, origem: "web" | "pwa", props }`, estrito: `props` só com as chaves do esquema daquele `nome` (`EVENTOS_NAVEGADOR`), até 1 KB; `tela` é `[a-z_]{1,40}`. Lote de 1 a 20 eventos e corpo até 8 KB. O horário é o do servidor. Cada evento é conferido à parte: o que tem nome fora do catálogo ou da rota, chave a mais ou props inválidas é descartado e os outros são gravados (a resposta conta os dois). Envelope inválido (chave a mais, `sessaoAnonimaId` ausente ou inválido, lote vazio ou acima de 20) ou corpo acima de 8 KB recusam o lote inteiro.
+- Limite de taxa: 30 pedidos por minuto, contados no banco pelo Worker (`consumirLimite`, tabela `rateLimit`), por usuário com sessão ou por IP (`cf-connecting-ip`) do visitante. Ele substitui a regra da Cloudflare prevista na §10 da arquitetura da fase 4 (decisão do Arquiteto, 2026-12-10): não há binding nem regra no painel.
+
+| Status | Corpo | Quando |
+|---|---|---|
+| 200 | `{ aceitos, descartados }` | lote conferido: `aceitos` gravados, `descartados` ignorados (pode ser `aceitos: 0`) |
+| 400 | `{ erro: "validacao", campos: ["sessaoAnonimaId", …] }` | JSON quebrado (`campos: []`) ou envelope inválido: chave a mais (pelo nome dela), `sessaoAnonimaId` ausente ou inválido, `eventos` vazio ou acima de 20 |
+| 401 | `{ erro: "nao_autenticado" }` | `…/contas/:contaId/eventos` sem sessão |
+| 404 | `{ erro: "nao_encontrado" }` | não é membro ativo da conta (ou id inválido) |
+| 409 | `{ erro: "sessao_ativa" }` | `POST /api/eventos` com sessão: o navegador descarta o lote e não tenta de novo (depois do cadastro, os eventos vão pela rota da conta) |
+| 413 | `{ erro: "corpo_grande" }` | corpo acima de 8 KB |
+| 429 | `{ erro: "muitas_tentativas" }` + `Retry-After` | mais de 30 pedidos por minuto, por usuário (com sessão) ou por IP (visitante) |
 
 A situação da assinatura sai sempre da API do Asaas (assinatura + faturas) pela função pura `situacaoAssinatura` (`src/regras/assinatura.ts`): removida → `cancelada`; `INACTIVE` → `ativa` até `acesso_ate`, depois `cancelada`; nenhuma fatura paga → `pendente`; fatura vencida → `em_atraso` até o 7º dia, `suspensa` a partir do 8º; senão `ativa`. O banco grava pelo `aplicar_situacao_assinatura` (MODELO-DE-DADOS §4).
 
@@ -144,7 +164,7 @@ O `usuarioId` vem sempre da sessão, nunca do corpo do pedido. O escritório ati
 
 | Quando | Rotina |
 |---|---|
-| Diário 3h (6h UTC) | Exclusão programada de anexos: aviso por e-mail a G e F 5 dias antes (P-07), exclusão no dia de `anexos_apagar_em` e limpeza de objetos sem linha. Depois dela, `rotinaAssinaturas` (`worker/rotinas/assinaturas.ts`): reconciliação de cada conta com assinatura (ou cortesia vencida há 89+ dias) com o Asaas, conversão em `cancelada` de suspensa ou cortesia vencida há 90 dias (só com aceite dos termos `2026-12-v2`; apaga a assinatura no Asaas e avisa por e-mail), nova tentativa de estorno das desistências, aviso de exclusão 7 dias antes, exclusão M-10 (no máximo 20 por dia; com a linha travada, reconfere status, aviso há 7 dias e data de exclusão antes de tocar no S3; depois S3, Asaas e `excluir_conta_cancelada`) e retenção (`eventos_asaas` e `contas_encerradas` com 5 anos, `rateLimit` com 1 dia) |
+| Diário 3h (6h UTC) | Exclusão programada de anexos: aviso por e-mail a G e F 5 dias antes (P-07), exclusão no dia de `anexos_apagar_em` e limpeza de objetos sem linha. Depois dela, `rotinaAssinaturas` (`worker/rotinas/assinaturas.ts`): reconciliação de cada conta com assinatura (ou cortesia vencida há 89+ dias) com o Asaas, conversão em `cancelada` de suspensa ou cortesia vencida há 90 dias (só com aceite dos termos `2026-12-v2`; apaga a assinatura no Asaas e avisa por e-mail), nova tentativa de estorno das desistências, aviso de exclusão 7 dias antes, exclusão M-10 (no máximo 20 por dia; com a linha travada, reconfere status, aviso há 7 dias e data de exclusão antes de tocar no S3; depois S3, Asaas e `excluir_conta_cancelada`) e retenção (`eventos_asaas` e `contas_encerradas` com 5 anos, `eventos_produto` com 13 meses, `rateLimit` com 1 dia) |
 | Diário 8h (11h UTC) | Lembrete das cobranças do dia: push + e-mail para G e F de cada conta em que `conta_ativa` é verdadeira (rotina na fase 4, PR 8; o cron já está no `wrangler.jsonc` e o `scheduled` só roda a rotina do cron que disparou) |
 
 A passagem de `em_atraso` para só leitura no 8º dia não depende de cron: a própria `conta_ativa` compara `vencimento_em_aberto` com `hoje_br() - 7`; a reconciliação só atualiza o status para `suspensa`.

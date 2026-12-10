@@ -56,8 +56,16 @@ export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, syst
         enviar({ para: user.email, ...emailVerificacao(link.toString(), user.name) });
       },
     },
-    // segundo fator (M-8, só administrador do sistema): TOTP; segredo e códigos de recuperação cifrados no banco
-    plugins: [twoFactor({ issuer: "Central do Correspondente", backupCodeOptions: { storeBackupCodes: "encrypted" } })],
+    // segundo fator (M-8, só administrador do sistema): TOTP; segredo e códigos de recuperação cifrados no banco.
+    // Trava por conta declarada aqui (achado S-1 do #38): 5 códigos errados seguidos, de qualquer IP e em qualquer
+    // desafio, travam o login com segundo fator por 15 minutos (429 ACCOUNT_TEMPORARILY_LOCKED)
+    plugins: [
+      twoFactor({
+        issuer: "Central do Correspondente",
+        backupCodeOptions: { storeBackupCodes: "encrypted" },
+        accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 900 },
+      }),
+    ],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (!ctx.path.startsWith("/two-factor/verify-")) return;
@@ -69,6 +77,7 @@ export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, syst
         return { context: { body: { ...ctx.body, trustDevice: false } } };
       }),
       after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path.startsWith("/two-factor/verify-")) await logarTrava(ctx, system);
         // cadastro confirmado: a sessão nova fica e as outras caem (inclusive as abertas antes do segundo fator)
         const id = cadastros.get(ctx.context);
         const nova = ctx.context.newSession;
@@ -98,6 +107,27 @@ export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, syst
 }
 
 export type Auth = ReturnType<typeof criarAuth>;
+
+type CtxAuth = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+
+/**
+ * Log da trava do segundo fator (para o alerta): no código errado que trava a conta e em cada tentativa recusada
+ * enquanto ela estiver travada. Só o id do usuário e o motivo; nunca e-mail, código nem IP.
+ */
+async function logarTrava(ctx: CtxAuth, system: Pool): Promise<void> {
+  const erro = (ctx.context.returned as { body?: { code?: unknown } } | undefined)?.body?.code;
+  if (typeof erro !== "string") return;
+  // a trava só vale no login (desafio no cookie two_factor, cujo valor guardado é o id do usuário)
+  const desafio = await ctx.getSignedCookie(ctx.context.createAuthCookie("two_factor").name, ctx.context.secret);
+  const usuario = desafio ? (await ctx.context.internalAdapter.findVerificationValue(desafio))?.value : undefined;
+  if (!usuario) return;
+  const r = await system.query(`select 1 from "twoFactor" where "userId" = $1 and "lockedUntil" > now()`, [usuario]);
+  if (!r.rowCount) return;
+  const motivo = erro === "ACCOUNT_TEMPORARILY_LOCKED" ? "tentativa_com_conta_travada" : "conta_travada";
+  console.warn({ onde: "auth", evento: "segundo_fator_travado", motivo, usuario: UUID.test(usuario) ? usuario : "?" });
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Janela deslizante igual à do Better Auth: dentro da janela soma 1 e libera até `max`; acima disso recusa sem

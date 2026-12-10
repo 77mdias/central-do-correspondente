@@ -4,6 +4,7 @@
 // Roda com a conexão de dono: criptenv run -e <ambiente> -p central-do-correspondente -- pnpm conta:liberar ...
 import { pathToFileURL } from "node:url";
 import pg, { type Pool } from "pg";
+import { registrarCortesia } from "../worker/telemetria";
 
 export type Resultado =
   | { ok: true; contaId: string }
@@ -30,6 +31,7 @@ export async function liberarConta(pool: Pool, alvo: string, ate: string, emailA
   const admin = await pool.query<{ id: string }>(`select id from "user" where lower(email) = lower($1) and "adminSistema"`, [emailAdmin]);
   if (!admin.rows[0]) return { ok: false, motivo: "sem_admin" };
   await pool.query("select definir_cortesia($1, null, $2, $3)", [contaId, ate, admin.rows[0].id]);
+  await registrarCortesia(pool, contaId, ate);
   return { ok: true, contaId };
 }
 
