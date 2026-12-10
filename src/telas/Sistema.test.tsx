@@ -148,6 +148,43 @@ describe("lista", () => {
     await waitFor(() => expect(pedidosLista()).toContain("/api/sistema/contas?status=cancelada"));
   });
 
+  test("cortesia: botão à parte, com a contagem da API, combinado com a busca e o status", async () => {
+    const silva = CONTAS.filter((c) => c.nomeEscritorio === "Silva Correspondente");
+    rotas["GET /api/sistema/contas"] = json({ contas: CONTAS, contagem: CONTAGEM, contagemCortesia: 1 });
+    rotas["GET /api/sistema/contas?busca=silva&cortesia=true"] = json({ contas: silva, contagem: CONTAGEM, contagemCortesia: 1 });
+    rotas["GET /api/sistema/contas?busca=silva&status=pendente&cortesia=true"] = json({ contas: silva, contagem: CONTAGEM, contagemCortesia: 1 });
+    const u = montar(painel);
+    await tabela();
+    const botao = screen.getByRole("button", { name: /^Cortesia/, pressed: false });
+    expect(botao.textContent).toBe("Cortesia1");
+    await u.click(botao);
+    expect(botao.getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(pedidosLista()).toContain("/api/sistema/contas?cortesia=true"));
+    await u.type(screen.getByLabelText("Buscar escritório"), "silva");
+    await waitFor(() => expect(pedidosLista()).toContain("/api/sistema/contas?busca=silva&cortesia=true"));
+    expect((await tabela()).getAllByRole("rowheader").map((c) => c.textContent)).toEqual(["Silva Correspondente"]);
+    await u.click(screen.getByRole("tab", { name: /Aguardando/ }));
+    await waitFor(() => expect(pedidosLista()).toContain("/api/sistema/contas?busca=silva&status=pendente&cortesia=true"));
+    expect(botao.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("cortesia sem contagemCortesia na resposta: o botão fica, sem número", async () => {
+    montar(painel);
+    await tabela();
+    expect(screen.getByRole("button", { name: "Cortesia", pressed: false }).textContent).toBe("Cortesia");
+  });
+
+  test("vazio da cortesia: 'Ver todos' tira o filtro", async () => {
+    rotas["GET /api/sistema/contas?cortesia=true"] = lista([]);
+    const u = montar(painel);
+    await tabela();
+    await u.click(screen.getByRole("button", { name: "Cortesia", pressed: false }));
+    expect(await screen.findByText("Nenhum escritório em cortesia.")).toBeTruthy();
+    await u.click(screen.getByRole("button", { name: "Ver todos" }));
+    expect(screen.getByRole("button", { name: "Cortesia" }).getAttribute("aria-pressed")).toBe("false");
+    expect(await screen.findByRole("table")).toBeTruthy();
+  });
+
   test("vazio do filtro com 'Ver todos'", async () => {
     rotas["GET /api/sistema/contas?status=cancelada"] = lista([]);
     const u = montar(painel);

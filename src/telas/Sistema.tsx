@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { Link, Navigate } from "react-router";
-import type { z } from "zod";
+import { z } from "zod";
 import { api, ErroApi } from "@/api";
 import { Carregando, OssosLista } from "@/componentes/Esqueleto";
 import { Aviso, Botao, classeBotao, Dialogo, ErroTela, EstadoVazio, Marca, Rotulo, Selo } from "@/componentes/ui";
@@ -12,7 +12,12 @@ import { type Plano, PLANOS } from "@/regras/planos";
 import type { StatusAssinatura } from "@/tipos-api";
 import { TermosAtualizados } from "./TermosAtualizados";
 
-type ContaSistema = z.infer<typeof esquemaContasSistema>["contas"][number];
+/**
+ * `contagemCortesia` chega com o PR 3 (ARQUITETURA §7.4); até lá é opcional aqui e a contagem do botão some.
+ * Sem o `extend`, o `parse` do esquema atual descartaria o campo.
+ */
+const esquemaLista = esquemaContasSistema.extend({ contagemCortesia: z.int().min(0).optional() });
+type ContaSistema = z.infer<typeof esquemaLista>["contas"][number];
 
 /**
  * Rotas `/sistema/*` (RF-68, DESIGN_SPEC §5.4). Quem não é `adminSistema`, com ou sem sessão, volta para `/` como numa
@@ -70,6 +75,8 @@ const chaveContas = ["sistema", "contas"] as const;
 
 export function PainelSistema() {
   const [status, setStatus] = useState<StatusAssinatura | null>(null);
+  // cortesia não é status: filtro à parte, que se combina com o status e a busca
+  const [cortesia, setCortesia] = useState(false);
   const [texto, setTexto] = useState("");
   const [busca, setBusca] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
@@ -86,19 +93,21 @@ export function PainelSistema() {
   }, [texto]);
 
   const contas = useQuery({
-    queryKey: [...chaveContas, { status, busca }],
+    queryKey: [...chaveContas, { status, cortesia, busca }],
     queryFn: async () => {
       const p = new URLSearchParams();
       if (busca) p.set("busca", busca);
       if (status) p.set("status", status);
+      if (cortesia) p.set("cortesia", "true");
       const qs = p.toString();
-      return esquemaContasSistema.parse(await api<unknown>(`/api/sistema/contas${qs ? `?${qs}` : ""}`));
+      return esquemaLista.parse(await api<unknown>(`/api/sistema/contas${qs ? `?${qs}` : ""}`));
     },
     placeholderData: keepPreviousData,
   });
 
   const hoje = hojeBr();
   const contagem = contas.data?.contagem;
+  const contagemCortesia = contas.data?.contagemCortesia;
   const total = contagem ? Object.values(contagem).reduce((a, n) => a + n, 0) : 0;
   const atual = FILTROS.findIndex((f) => f.status === status);
   const idAba = (i: number) => `${idFiltros}-${i}`;
@@ -125,11 +134,21 @@ export function PainelSistema() {
   else if (contas.data.contas.length === 0)
     conteudo = busca ? (
       <EstadoVazio titulo={`Nada encontrado para "${busca}".`} texto="Confira o nome do escritório." />
-    ) : status ? (
+    ) : status || cortesia ? (
       <EstadoVazio
-        titulo="Nenhum escritório com este status."
+        titulo={status ? "Nenhum escritório com este status." : "Nenhum escritório em cortesia."}
         texto="Os outros filtros podem ter escritórios."
-        acao={<Botao variante="secundario" onClick={() => setStatus(null)}>Ver todos</Botao>}
+        acao={
+          <Botao
+            variante="secundario"
+            onClick={() => {
+              setStatus(null);
+              setCortesia(false);
+            }}
+          >
+            Ver todos
+          </Botao>
+        }
       />
     ) : (
       <EstadoVazio titulo="Nenhum escritório cadastrado ainda." texto="Os escritórios aparecem aqui assim que se cadastram." />
@@ -174,26 +193,37 @@ export function PainelSistema() {
           />
         </div>
         {/* os filtros rolam dentro do próprio bloco no celular; a página não rola de lado */}
-        <div role="tablist" aria-label="Filtrar por status" onKeyDown={teclas} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-          {FILTROS.map((f, i) => {
-            const n = f.status ? (contagem?.[f.status] ?? 0) : total;
-            const sel = i === atual;
-            return (
-              <button
-                key={f.rotulo}
-                id={idAba(i)}
-                type="button"
-                role="tab"
-                aria-selected={sel}
-                tabIndex={sel ? 0 : -1}
-                onClick={() => setStatus(f.status)}
-                className={classeBotao(sel ? "primario" : "secundario", "shrink-0")}
-              >
-                {f.rotulo}
-                {contagem && <span className="font-mono-tabular text-xs">{n}</span>}
-              </button>
-            );
-          })}
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+          <div role="tablist" aria-label="Filtrar por status" onKeyDown={teclas} className="flex gap-2 sm:flex-wrap">
+            {FILTROS.map((f, i) => {
+              const n = f.status ? (contagem?.[f.status] ?? 0) : total;
+              const sel = i === atual;
+              return (
+                <button
+                  key={f.rotulo}
+                  id={idAba(i)}
+                  type="button"
+                  role="tab"
+                  aria-selected={sel}
+                  tabIndex={sel ? 0 : -1}
+                  onClick={() => setStatus(f.status)}
+                  className={classeBotao(sel ? "primario" : "secundario", "shrink-0")}
+                >
+                  {f.rotulo}
+                  {contagem && <span className="font-mono-tabular text-xs">{n}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            aria-pressed={cortesia}
+            onClick={() => setCortesia((c) => !c)}
+            className={classeBotao(cortesia ? "primario" : "secundario", "shrink-0")}
+          >
+            Cortesia
+            {contagemCortesia !== undefined && <span className="font-mono-tabular text-xs">{contagemCortesia}</span>}
+          </button>
         </div>
       </div>
 
