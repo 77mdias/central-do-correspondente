@@ -10,13 +10,13 @@ import { usePortalClientes } from "@/consultas-portal";
 import { cn } from "@/lib/cn";
 import { ROTULO_PERFIL } from "@/regras/rotulos";
 import type { Eu } from "@/tipos-api";
-import { AvisoConta } from "./AvisoConta";
+import { FaixaConta } from "./FaixaConta";
 import { PainelFicha } from "@/telas/ficha/PainelFicha";
 import { PainelFichaPortal } from "@/telas/ficha/PainelFichaPortal";
 import { ProvedorEnviou } from "./Enviou";
 import { Botao, Marca } from "./ui";
 
-/** Casca do escritório: menu lateral 240px (gaveta abaixo de 900 px), aviso de conta e tela da rota. */
+/** Casca do escritório: menu lateral 240px (gaveta abaixo de 900 px), faixa de conta e tela da rota. */
 export function Casca({ eu }: { eu: Eu }) {
   const { contaId } = useParams();
   const escritorio = eu.escritorios.find((e) => e.contaId === contaId);
@@ -71,14 +71,15 @@ export function Casca({ eu }: { eu: Eu }) {
           onClick={() => gaveta.current?.close()}
           className={({ isActive }) =>
             cn(
-              "rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+              "relative flex min-h-11 items-center rounded-lg px-3 text-sm font-medium transition-colors duration-[120ms]",
+              // item ativo: barra de 2px no acento à esquerda e texto branco (DESIGN-SISTEMA.md)
               isActive
-                ? "bg-acento-suave text-acento"
+                ? "bg-superficie-sutil text-texto before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-acento"
                 : "text-texto-2 hover:bg-superficie-sutil hover:text-texto",
             )
           }
         >
-          <span className="flex items-center justify-between gap-2">
+          <span className="flex w-full items-center justify-between gap-2">
             {i.rotulo}
             {i.contador === "portal" ? (
               <ContadorPortal conta={escritorio.contaId} />
@@ -92,7 +93,7 @@ export function Casca({ eu }: { eu: Eu }) {
         <NavLink
           to="/escritorios"
           onClick={() => gaveta.current?.close()}
-          className="rounded-lg px-3 py-2.5 text-sm text-texto-2 hover:bg-superficie-sutil hover:text-texto"
+          className="mt-2 flex min-h-11 items-center rounded-lg px-3 text-sm text-texto-2 transition-colors duration-[120ms] hover:bg-superficie-sutil hover:text-texto"
         >
           Trocar de escritório
         </NavLink>
@@ -106,9 +107,9 @@ export function Casca({ eu }: { eu: Eu }) {
         <Marca />
         <span>Central do Correspondente</span>
       </div>
-      <div className="flex items-center justify-between gap-2 rounded-lg border border-borda bg-fundo px-2.5 py-1.5">
-        <span className="truncate text-xs font-medium text-texto">{escritorio.nomeEscritorio}</span>
-        <span className="font-mono-tabular shrink-0 rounded bg-acento-suave px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-acento">
+      <div className="flex items-center justify-between gap-2 rounded-lg border border-borda bg-fundo px-3 py-2">
+        <span className="truncate text-sm font-medium text-texto">{escritorio.nomeEscritorio}</span>
+        <span className="font-mono-tabular shrink-0 rounded bg-superficie-sutil px-2 py-0.5 text-xs uppercase tracking-[0.07em] text-texto-2">
           {ROTULO_PERFIL[escritorio.perfil]}
         </span>
       </div>
@@ -117,36 +118,40 @@ export function Casca({ eu }: { eu: Eu }) {
 
   return (
     <div className="min-h-dvh min-[900px]:grid min-[900px]:grid-cols-[15rem_1fr]">
-      <aside className="hidden border-r border-borda bg-superficie p-4 min-[900px]:flex min-[900px]:flex-col min-[900px]:gap-6">
+      <aside className="hidden border-r border-borda bg-superficie p-4 min-[900px]:sticky min-[900px]:top-0 min-[900px]:flex min-[900px]:h-dvh min-[900px]:flex-col min-[900px]:gap-6 min-[900px]:overflow-y-auto">
         {cabecalhoMarca}
         {menu}
       </aside>
       <div className="flex min-w-0 flex-col">
         <header className="flex h-14 items-center justify-between gap-3 border-b border-borda bg-superficie px-4 min-[900px]:px-8">
-          <Botao variante="fantasma" className="min-[900px]:hidden" onClick={() => gaveta.current?.showModal()} aria-haspopup="dialog">
+          <Botao variante="secundario" className="min-[900px]:hidden" onClick={() => gaveta.current?.showModal()} aria-haspopup="dialog">
             Menu
           </Botao>
           <div className="flex min-w-0 items-center gap-2.5">
             <p className="truncate text-sm font-medium text-texto">{escritorio.nomeEscritorio}</p>
-            <span className="font-mono-tabular hidden text-xs text-texto-2 sm:inline">
+            <span className="font-mono-tabular hidden text-xs uppercase tracking-[0.07em] text-texto-2 sm:inline">
               · {escritorio.plano === "com_corretores" ? "Plano Com corretores" : "Plano Simples"}
             </span>
           </div>
-          <Botao variante="secundario" className="min-h-9 px-3 text-xs" onClick={sair}>Sair</Botao>
+          <Botao variante="secundario" onClick={sair}>Sair</Botao>
         </header>
-        <dialog ref={gaveta} aria-label="Menu" className="m-0 h-dvh max-h-none w-72 border-r border-borda bg-superficie p-4 text-texto backdrop:bg-black/40">
-          <div className="mb-4 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-medium text-texto">
-              <Marca />
-              <span>Central</span>
-            </div>
-            <Botao variante="fantasma" className="min-h-9 px-3 text-xs" onClick={() => gaveta.current?.close()}>Fechar</Botao>
+        <dialog
+          ref={gaveta}
+          aria-label="Menu"
+          onClick={(e) => e.target === gaveta.current && gaveta.current.close()}
+          className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r border-borda bg-superficie p-4 text-texto backdrop:bg-black/60"
+        >
+          <div className="mb-4 flex items-center justify-between gap-2 px-2">
+            <span className="font-mono-tabular text-xs uppercase tracking-[0.07em] text-texto-2">Menu</span>
+            <Botao variante="secundario" onClick={() => gaveta.current?.close()}>Fechar</Botao>
           </div>
-          <div className="mb-4">{cabecalhoMarca}</div>
-          {menu}
+          <div className="flex flex-col gap-6">
+            {cabecalhoMarca}
+            {menu}
+          </div>
         </dialog>
-        <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 min-[900px]:p-8">
-          <AvisoConta escritorio={escritorio} />
+        <FaixaConta escritorio={escritorio} />
+        <main className="mx-auto flex w-full max-w-[75rem] flex-col gap-6 p-4 min-[900px]:p-8">
           {ehCorretor ? (
             <>
               <Outlet context={escritorio} />
@@ -165,7 +170,7 @@ export function Casca({ eu }: { eu: Eu }) {
 }
 
 /** Contadores do menu, como no protótipo: clientes ativos e cobranças do dia. */
-const classeContador = "font-mono-tabular rounded-full px-2 py-0.5 text-[11px]";
+const classeContador = "font-mono-tabular rounded px-2 py-0.5 text-xs";
 
 /** Corretor: quantos clientes dele estão com processo ativo. */
 function ContadorPortal({ conta }: { conta: string }) {

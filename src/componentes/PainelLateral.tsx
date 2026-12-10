@@ -26,7 +26,7 @@ export function PainelLateral({ aberto, aoFechar, titulo, children }: { aberto: 
         <div className="flex min-h-full flex-col">
           <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-borda bg-superficie px-5 py-3">
             <h2 className="truncate text-base font-medium">{titulo}</h2>
-            <Botao variante="secundario" className="min-h-9 px-3 text-xs" onClick={aoFechar}>
+            <Botao variante="secundario" onClick={aoFechar}>
               Fechar
             </Botao>
           </div>
