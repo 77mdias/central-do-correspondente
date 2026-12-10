@@ -3,11 +3,12 @@ import { createBrowserRouter, Navigate } from "react-router";
 import { ErroApi } from "./api";
 import { Casca } from "./componentes/Casca";
 import { Carregando } from "./componentes/Esqueleto";
-import { Indice, SoEscritorio } from "./componentes/PorPerfil";
+import { Indice, SoEscritorio, SoGestor } from "./componentes/PorPerfil";
 import { ExigeSessao } from "./componentes/Sessao";
 import { sessaoProvavel, ultimoEscritorio, useEu } from "./consultas";
 import { destinoAposEntrar } from "./regras/destino";
 import { AceitarConvite } from "./telas/AceitarConvite";
+import { Assinatura } from "./telas/Assinatura";
 import { Clientes } from "./telas/Clientes";
 import { CobrarHoje } from "./telas/CobrarHoje";
 import { Corretores } from "./telas/Corretores";
@@ -55,6 +56,7 @@ export const rotas = createBrowserRouter([
       { path: "vgv", element: <SoEscritorio><Vgv /></SoEscritorio> },
       { path: "importar", element: <SoEscritorio><Importar /></SoEscritorio> },
       { path: "equipe", element: <SoEscritorio><Equipe /></SoEscritorio> },
+      { path: "assinatura", element: <SoGestor><Assinatura /></SoGestor> },
     ],
   },
   { path: "/criar-escritorio", element: <CriarEscritorio /> },

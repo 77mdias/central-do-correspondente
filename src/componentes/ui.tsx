@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, useEffect, useId, useRef } from "react";
 import { Link } from "react-router";
 import { cn } from "@/lib/cn";
 import { LOGO } from "./logo";
@@ -27,6 +27,14 @@ export function Marca({ className }: { className?: string }) {
   );
 }
 
+/** Classe do botão, para links que parecem botão (fatura do Asaas, ir para a Assinatura). */
+export const classeBotao = (variante: Variante = "primario", className?: string) =>
+  cn(
+    "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors duration-[120ms] active:translate-y-px disabled:opacity-60",
+    VARIANTES[variante],
+    className,
+  );
+
 export function Botao({
   variante = "primario",
   carregando = false,
@@ -40,11 +48,7 @@ export function Botao({
       {...p}
       disabled={disabled || carregando}
       aria-busy={carregando || undefined}
-      className={cn(
-        "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors duration-[120ms] active:translate-y-px disabled:opacity-60",
-        VARIANTES[variante],
-        className,
-      )}
+      className={classeBotao(variante, className)}
     >
       {children}
     </button>
@@ -113,5 +117,111 @@ export function TelaSimples({ titulo, children }: { titulo: string; children: Re
         {children}
       </div>
     </main>
+  );
+}
+
+const TONS_SELO = {
+  ok: "bg-ok-fundo text-ok-texto",
+  atencao: "bg-aviso-fundo text-aviso-texto",
+  erro: "bg-perigo-fundo text-perigo",
+  neutro: "bg-superficie text-texto-2",
+};
+
+/** Etiqueta de status: sempre com texto, a cor nunca diz sozinha (WCAG 1.4.1). */
+export function Selo({ tom = "neutro", children }: { tom?: keyof typeof TONS_SELO; children: ReactNode }) {
+  return (
+    <span className={cn("font-mono-tabular inline-flex shrink-0 rounded px-2 py-0.5 text-xs uppercase tracking-[0.07em]", TONS_SELO[tom])}>
+      {children}
+    </span>
+  );
+}
+
+/** Rótulo de seção (eyebrow) em mono, acima do título. */
+export function Rotulo({ children, className }: { children: ReactNode; className?: string }) {
+  return <p className={cn("font-mono-tabular text-xs uppercase tracking-[0.07em] text-texto-2", className)}>{children}</p>;
+}
+
+/**
+ * Diálogo modal nativo (`showModal`): título ligado por `aria-labelledby`, Esc e clique fora fecham
+ * (menos enquanto `enviando`) e, ao fechar, o navegador devolve o foco a quem abriu. O foco inicial vai para
+ * o controle marcado com `data-foco-inicial` ou, sem ele, para o primeiro. No celular vira folha de baixo para cima.
+ */
+export function Dialogo({
+  aberto,
+  aoFechar,
+  titulo,
+  children,
+  acoes,
+  enviando = false,
+}: {
+  aberto: boolean;
+  aoFechar: () => void;
+  titulo: string;
+  children: ReactNode;
+  acoes: ReactNode;
+  enviando?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const quemAbriu = useRef<HTMLElement | null>(null);
+  const idTitulo = useId();
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (aberto && !d.open) {
+      quemAbriu.current = document.activeElement as HTMLElement | null;
+      d.showModal();
+      (d.querySelector<HTMLElement>("[data-foco-inicial]") ?? d.querySelector<HTMLElement>("button, a[href], input, select, textarea"))?.focus();
+    }
+    if (!aberto && d.open) {
+      d.close();
+      // o navegador já devolve o foco ao fechar; devolvemos também, para valer em todo navegador
+      quemAbriu.current?.focus();
+    }
+  }, [aberto]);
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={idTitulo}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!enviando) aoFechar();
+      }}
+      onClick={(e) => e.target === ref.current && !enviando && aoFechar()}
+      className="m-auto max-h-[90dvh] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-borda bg-superficie p-0 text-texto backdrop:bg-black/60 max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none"
+    >
+      {aberto && (
+        <div className="flex flex-col gap-4 p-6">
+          <h2 id={idTitulo} className="text-xl font-medium tracking-[-0.02em]">
+            {titulo}
+          </h2>
+          <div className="flex flex-col gap-3 text-sm text-texto-2">{children}</div>
+          <div className="flex flex-col gap-2 sm:flex-row-reverse">{acoes}</div>
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+/** Lista ou tela sem nada ainda: título, uma frase e uma ação. */
+export function EstadoVazio({ titulo, texto, acao }: { titulo: string; texto: string; acao?: ReactNode }) {
+  return (
+    <Cartao className="flex flex-col items-start gap-2">
+      <h2 className="text-xl font-medium tracking-[-0.02em] text-texto">{titulo}</h2>
+      <p className="text-sm text-texto-2">{texto}</p>
+      {acao}
+    </Cartao>
+  );
+}
+
+/** Quando a consulta da tela falha: refaz a consulta. */
+export function ErroTela({ aoTentar }: { aoTentar: () => void }) {
+  return (
+    <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-perigo bg-perigo-fundo p-6">
+      <p className="text-sm text-perigo">Não conseguimos carregar esta tela.</p>
+      <Botao variante="secundario" onClick={aoTentar}>
+        Tentar de novo
+      </Botao>
+    </div>
   );
 }

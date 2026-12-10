@@ -3,14 +3,15 @@ import motorCss from "@/lib/scrollcraft/scrollcraft.css?inline";
 import "./landing/expediente.css";
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, ErroApi } from "@/api";
 import { errosPorCampo, mensagemDeErro } from "@/componentes/formulario";
+import { LinhaFornecedor, ResumoContrato } from "@/componentes/ResumoContrato";
 import { Aviso, Botao, Campo, Marca } from "@/componentes/ui";
 import { chaves } from "@/consultas";
 import { cn } from "@/lib/cn";
 import { formatarReais } from "@/regras/dinheiro";
-import { esquemaCadastro } from "@/regras/esquemas";
+import { esquemaCadastro, esquemaEscritorio } from "@/regras/esquemas";
 import { type Plano, PLANOS } from "@/regras/planos";
 import { ABRE, estadoAs, FECHA } from "./landing/expediente";
 import { EVENTO_MINUTO, Fatos, OFERTA, PASSOS_COBRANCA, ReguaDoExpediente, ResumoExpediente, TrilhoCobrancas, VistaFicha, VistaGestor, VistaInicio } from "./landing/Vistas";
@@ -334,11 +335,17 @@ export function Landing() {
           <div className="ex-conteudo grid gap-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-start lg:gap-10">
             <div className="flex flex-col gap-5">
               <ResumoExpediente e={e} />
-              <p className="hidden text-[11px] text-[#4a4a4a] lg:block">{DIREITOS}</p>
+              <div className="hidden flex-col gap-1 lg:flex">
+                <LinhaFornecedor />
+                <p className="text-[11px] text-[#4a4a4a]">{DIREITOS}</p>
+              </div>
             </div>
             <FormularioCadastro />
             {/* Empilhado, o rodapé fecha a página: na coluna do resumo ficaria no meio dela. */}
-            <p className="text-[11px] text-[#4a4a4a] lg:hidden">{DIREITOS}</p>
+            <div className="flex flex-col gap-1 lg:hidden">
+              <LinhaFornecedor />
+              <p className="text-[11px] text-[#4a4a4a]">{DIREITOS}</p>
+            </div>
           </div>
         </section>
       </main>
@@ -365,7 +372,9 @@ const RECURSOS: Record<Plano, { inclui: string[] }> = {
 const FormularioCadastro = memo(function FormularioCadastro() {
   const navegar = useNavigate();
   const consultas = useQueryClient();
-  const [plano, setPlano] = useState<Plano>("com_corretores");
+  // ?plano= vindo de um link de venda, conferido contra a lista do contrato
+  const doLink = esquemaEscritorio.shape.plano.safeParse(useSearchParams()[0].get("plano"));
+  const [plano, setPlano] = useState<Plano>(doLink.success ? doLink.data : "com_corretores");
   const [erros, setErros] = useState<Record<string, string>>({});
   const [erroGeral, setErroGeral] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -387,7 +396,7 @@ const FormularioCadastro = memo(function FormularioCadastro() {
       const r = await api<{ ok?: true; contaId?: string }>("/api/cadastro", { body: dados });
       if (r.contaId) {
         await consultas.invalidateQueries({ queryKey: chaves.eu });
-        navegar(`/e/${r.contaId}`);
+        navegar(`/e/${r.contaId}/assinatura`); // conta nova é pendente: vai para o pagamento
       } else {
         navegar(`/confirme-o-email?email=${encodeURIComponent(String(f.get("email") ?? ""))}`);
       }
@@ -467,6 +476,11 @@ const FormularioCadastro = memo(function FormularioCadastro() {
             {erros.aceitouTermos && <p className="text-sm text-[#b91c1c]">{erros.aceitouTermos}</p>}
           </div>
         </div>
+        <p className="text-sm text-[#4a4a4a]">
+          {PLANOS[plano].nome}: {formatarReais(PLANOS[plano].precoCentavos)} por mês, renovação automática · Cartão, Pix ou boleto
+        </p>
+        <ResumoContrato plano={plano} recolhivel className="text-left" />
+        {/* telemetria: T-01 (clicou em "Assinar": plano) */}
         <Botao type="submit" carregando={enviando} className="mt-1">
           Assinar plano
         </Botao>

@@ -78,7 +78,7 @@ Host Grotesk no texto e JetBrains Mono em rótulos, códigos e números.
 
 ## 5. Componentes base
 
-Em `src/componentes/ui.tsx`, `campos.tsx`, `Esqueleto.tsx` e `PainelLateral.tsx`.
+Em `src/componentes/ui.tsx`, `campos.tsx`, `Esqueleto.tsx`, `PainelLateral.tsx` e `FaixaConta.tsx`.
 
 | Componente | Visual | Estados |
 |---|---|---|
@@ -88,6 +88,12 @@ Em `src/componentes/ui.tsx`, `campos.tsx`, `Esqueleto.tsx` e `PainelLateral.tsx`
 | `Aviso` | Tons `info` (superfície e borda), `atencao` (`--aviso-*`), `ok` (`--ok-*`), `erro` (`--perigo-fundo` com texto e borda `--perigo`). `erro` usa `role="alert"`; os outros, `role="status"`. | — |
 | `TelaSimples` | Formulário centralizado (entrar, cadastro, convite) num painel `--superficie` com borda `--borda` e raio 8. | — |
 | `PainelLateral` | `<dialog>` à direita no desktop (640px), tela cheia no celular; fundo `--fundo`, cabeçalho `--superficie`, fundo de trás preto a 60%. | aberto, fechado (Esc, clique fora, botão Fechar) |
+| `FaixaConta` | Faixa de largura total abaixo do cabeçalho do escritório, com o texto do status da conta por perfil e um botão (só o gestor). Não fecha. Tons `info`, `atencao` e `erro`; região viva desde o começo, então só uma mudança durante o uso é anunciada. | por status × perfil (`faixaDaConta`) |
+| `Selo` | 12px mono em maiúsculas, raio 4, padding 2×8, fundo e texto do tom (`ok`, `atencao`, `erro`, `neutro`). Sempre com texto. | por tom |
+| `Rotulo` | Eyebrow 12px mono em maiúsculas, `--texto-2`, acima do título. | — |
+| `Dialogo` | `<dialog>` nativo com `showModal()`: fundo `--superficie`, borda `--borda`, raio 8, fundo de trás preto a 60%; título por `aria-labelledby`; ações no rodapé (primária à direita no desktop, em cima no celular). Foco inicial no controle com `data-foco-inicial` (o "Cancelar" dos destrutivos) ou no primeiro; Esc e clique fora fecham, menos enquanto envia; ao fechar, o foco volta a quem abriu. No celular vira folha de baixo para cima (`max-height: 90dvh`). | aberto, enviando, erro dentro do diálogo |
+| `EstadoVazio` | Cartão com título 20px, uma frase e uma ação. Sem ilustração. | — |
+| `ErroTela` | "Não conseguimos carregar esta tela." + "Tentar de novo" (refaz a consulta), no tom `erro`. | — |
 | Esqueleto (`.osso`) | Osso `--superficie-sutil` com o formato do conteúdo que vai chegar; nunca spinner de tela inteira. | pulsando; parado com movimento reduzido |
 
 ## 6. Faça / não faça

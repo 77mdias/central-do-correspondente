@@ -15,7 +15,7 @@ test("escritório nasce, é liberado e recebe a funcionária", async ({ page, br
   await page.getByLabel("CPF ou CNPJ do titular").fill("123.456.789-09");
   await page.getByText("Com corretores — ").click();
   await page.getByLabel(/Li e aceito/).check();
-  await page.getByRole("button", { name: "Criar escritório" }).click();
+  await page.getByRole("button", { name: "Criar conta e continuar" }).click();
   await expect(page.getByText("Enviamos um e-mail para")).toBeVisible();
 
   await page.goto(await ultimoLink(gestora, "verify-email"));
@@ -23,12 +23,15 @@ test("escritório nasce, é liberado e recebe a funcionária", async ({ page, br
   await page.getByLabel("E-mail").fill(gestora);
   await page.getByLabel("Senha").fill("senha-forte-1");
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByText("Conta aguardando liberação")).toBeVisible();
+  // gestor de conta pendente entra direto no passo de pagamento
+  await expect(page).toHaveURL(/\/e\/[0-9a-f-]{36}\/assinatura$/);
+  await expect(page.getByText("Falta pagar a assinatura")).toBeVisible();
 
   expect(await liberarParaTeste(gestora)).toMatchObject({ ok: true });
   await page.reload();
+  await page.getByRole("link", { name: "Início" }).click();
   await expect(page.getByRole("heading", { name: "Souza Correspondente" })).toBeVisible();
-  await expect(page.getByText("Conta aguardando liberação")).toHaveCount(0);
+  await expect(page.getByText("Falta pagar a assinatura")).toHaveCount(0);
 
   await page.getByRole("link", { name: "Equipe e acessos" }).click();
   await page.getByLabel("E-mail da funcionária").fill(func);
