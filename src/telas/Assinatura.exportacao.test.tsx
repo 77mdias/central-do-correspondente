@@ -7,6 +7,7 @@ import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { SoGestor } from "@/componentes/PorPerfil";
 import { chaves } from "@/consultas";
 import { type Assinatura as DadosAssinatura, chaveAssinatura, type EscritorioConta } from "@/consultas-assinatura";
+import { exportarDados, REVOGAR_EM_MS } from "@/lib/exportacao";
 import { hojeBr } from "@/regras/datas";
 import { Assinatura, CartaoDadosEscritorio } from "./Assinatura";
 
@@ -23,13 +24,18 @@ const vazio = {
 
 let resposta: () => Promise<Response>;
 let baixados: { nome: string; blob: Blob }[];
+let pedidos: { caminho: string; init?: RequestInit }[];
+let q: QueryClient;
 const json = (dados: unknown, status = 200) => async () => new Response(JSON.stringify(dados), { status });
 
 beforeEach(() => {
   baixados = [];
+  pedidos = [];
   resposta = json(vazio);
-  globalThis.fetch = (async (caminho: string) =>
-    caminho === "/api/contas/c1/exportacao" ? resposta() : new Response('{"erro":"nao_encontrado"}', { status: 404 })) as typeof fetch;
+  globalThis.fetch = (async (caminho: string, init?: RequestInit) => {
+    pedidos.push({ caminho, init });
+    return caminho === "/api/contas/c1/exportacao" ? resposta() : new Response('{"erro":"nao_encontrado"}', { status: 404 });
+  }) as typeof fetch;
   let blob: Blob;
   URL.createObjectURL = (b: Blob) => ((blob = b as Blob), "blob:zip");
   URL.revokeObjectURL = () => {};
@@ -40,7 +46,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 function montar() {
-  const q = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  q = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   render(
     <QueryClientProvider client={q}>
       <CartaoDadosEscritorio contaId="c1" />
@@ -96,6 +102,68 @@ test("410 retencao_encerrada: avisa que os dados foram excluídos, sem tentar de
   expect(screen.queryByText(/Tente de novo/)).toBeNull();
   expect(botao().disabled).toBe(true);
   expect(baixados).toHaveLength(0);
+});
+
+describe("privacidade: CPF, contatos e valores só passam pela memória da aba", () => {
+  const CPF = "52998224725";
+  const comCliente = {
+    ...vazio,
+    clientes: [
+      {
+        id: "11111111-1111-4111-8111-111111111111", corretorId: null, nome: "João da Ação", cpf: CPF, whatsapp: "11987654321",
+        email: "joao@exemplo.com", modalidade: null, etapa: "cadastro", valorImovelCentavos: 35000000, valorFinanciadoCentavos: null,
+        valorAvaliacaoCentavos: null, entradaCentavos: null, fgtsCentavos: null, subsidioCentavos: null, numeroContrato: null,
+        dataAssinatura: null, proximaCobranca: null, intervaloCobranca: 3, qtdCobrancas: 0, ultimaCobranca: null, observacoes: null,
+        finalizadoEm: null, pctContrato: null, pctProprio: null, remuneracaoRecebidaEm: null,
+        criadoEm: "2026-12-01T13:00:00Z", atualizadoEm: "2026-12-01T13:00:00Z",
+      },
+    ],
+  };
+  const guardar = { caches: vi.fn(), indexedDB: vi.fn() };
+  beforeEach(() => {
+    resposta = json(comCliente);
+    // o jsdom não tem Cache Storage nem IndexedDB: dublês que só registram se alguém tentar abrir
+    Object.assign(globalThis, { caches: { open: guardar.caches, match: guardar.caches }, indexedDB: { open: guardar.indexedDB } });
+    guardar.caches.mockClear();
+    guardar.indexedDB.mockClear();
+  });
+
+  test.each([
+    ["sucesso", 200, "Dados baixados."],
+    ["erro", 500, "Não foi possível gerar os arquivos. Tente de novo."],
+  ] as const)("%s: um só pedido, à rota e com no-store; nada em storage, cache ou telemetria", async (_, status, aviso) => {
+    if (status !== 200) resposta = json({ erro: "interno" }, status);
+    const gravar = vi.spyOn(Storage.prototype, "setItem");
+    const u = montar();
+    await u.click(botao());
+    await screen.findByText(aviso);
+    // nenhum POST /eventos: T-24 e T-25 são gravados pelo servidor, com as props do catálogo
+    expect(pedidos.map((p) => [p.caminho, p.init?.method, p.init?.cache])).toEqual([["/api/contas/c1/exportacao", "GET", "no-store"]]);
+    expect(gravar).not.toHaveBeenCalled();
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+    expect(guardar.caches).not.toHaveBeenCalled();
+    expect(guardar.indexedDB).not.toHaveBeenCalled();
+    expect("serviceWorker" in navigator).toBe(false);
+    // o React Query não guarda a resposta: sem consulta, e a mutação termina sem dados
+    expect(q.getQueryCache().getAll()).toHaveLength(0);
+    expect(q.getMutationCache().getAll().map((m) => m.state.data)).toEqual([undefined]);
+    expect(JSON.stringify(q.getMutationCache().getAll().map((m) => m.state))).not.toContain(CPF);
+  });
+
+  test("a URL do blob é revogada depois do download", async () => {
+    const revogar = vi.fn();
+    URL.revokeObjectURL = revogar;
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      await exportarDados("c1");
+      expect(baixados).toHaveLength(1);
+      expect(revogar).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(REVOGAR_EM_MS);
+      expect(revogar).toHaveBeenCalledWith("blob:zip");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("só o gestor vê o cartão", () => {

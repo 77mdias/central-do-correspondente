@@ -62,21 +62,28 @@ export function nomeDoZip(escritorio: string, hoje: string): string {
   return `dados-${nome || "escritorio"}-${hoje}.zip`;
 }
 
+export const REVOGAR_EM_MS = 40_000;
+
 /** ZIP dos arquivos; o fflate só é baixado aqui (chunk separado, fora do bundle inicial). */
 export async function montarZip(arquivos: Record<string, string>): Promise<Uint8Array<ArrayBuffer>> {
   const { strToU8, zipSync } = await import("fflate");
   return zipSync(Object.fromEntries(Object.entries(arquivos).map(([nome, csv]) => [nome, strToU8(csv)])));
 }
 
-/** Busca, monta e baixa o ZIP. Erro da API (ex.: 410 `retencao_encerrada`) sobe como ErroApi. */
+/**
+ * Busca, monta e baixa o ZIP. Erro da API (ex.: 410 `retencao_encerrada`) sobe como ErroApi.
+ * Os dados têm CPF, contatos e valores: só passam pela memória da aba. Nada de cache HTTP (`no-store` aqui e na
+ * resposta), storage do navegador ou cache do React Query (a função não devolve nada); a URL do blob é liberada depois.
+ */
 export async function exportarDados(contaId: string): Promise<void> {
-  const dados = esquemaExportacao.parse(await api<unknown>(`/api/contas/${contaId}/exportacao`));
+  const dados = esquemaExportacao.parse(await api<unknown>(`/api/contas/${contaId}/exportacao`, { cache: "no-store" }));
   const zip = await montarZip(arquivosDaExportacao(dados));
   const url = URL.createObjectURL(new Blob([zip], { type: "application/zip" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = nomeDoZip(dados.escritorio.nome, hojeBr());
   a.click();
-  // o Safari do iPhone ainda lê o blob depois do clique: libera com folga
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  // revogar no mesmo instante do clique cancela o download no Safari (o FileSaver.js espera 40 s); até lá o blob fica
+  // só na memória da aba, sem ir para disco nem cache
+  setTimeout(() => URL.revokeObjectURL(url), REVOGAR_EM_MS);
 }
