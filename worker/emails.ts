@@ -41,3 +41,23 @@ export function emailAvisoAnexos(nome: string, escritorio: string, clientes: { n
       `Se precisar de algum arquivo, baixe antes na ficha do cliente:\n${urlClientes}\n\nA ficha e a marcação dos documentos recebidos continuam.${assinatura}`,
   };
 }
+
+/** §3.7: aviso 7 dias antes de apagar os dados da conta cancelada (só ao gestor). */
+export function emailAvisoExclusao(nome: string, escritorio: string, data: string, urlAssinatura: string) {
+  return {
+    assunto: `Os dados de ${escritorio} serão apagados em ${data}`,
+    texto:
+      `Olá, ${nome}!\n\nOs dados do escritório ${escritorio} serão apagados em ${data}. Exporte os dados agora ou assine de novo para manter tudo:\n${urlAssinatura}\n\n` +
+      `Depois dessa data não é possível recuperar os dados.${assinatura}`,
+  };
+}
+
+/** §3.7: suspensa ou cortesia vencida há 90 dias passou a cancelada (e-mail próprio, diferente do aviso de 7 dias). */
+export function emailContaCancelada(nome: string, escritorio: string, data: string, urlAssinatura: string) {
+  return {
+    assunto: `Assinatura de ${escritorio} cancelada`,
+    texto:
+      `Olá, ${nome}!\n\nA assinatura do escritório ${escritorio} foi cancelada depois de 90 dias sem pagamento. Os dados continuam disponíveis, em modo leitura, até ${data}; depois disso serão apagados.\n\n` +
+      `Para exportar os dados ou assinar de novo:\n${urlAssinatura}${assinatura}`,
+  };
+}
