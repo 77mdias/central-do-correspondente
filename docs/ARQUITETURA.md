@@ -94,7 +94,29 @@ Um único Worker (Hono) serve a SPA e expõe a API inteira. A cada pedido ele ab
 | `GET /api/sistema/contas` · `PATCH /api/sistema/contas/:id` | Painel do sistema: lista com contagem por status; cortesia e plano por `definir_cortesia` (só `adminSistema`, com segundo fator) | 4 |
 | `POST /api/webhooks/asaas` | Eventos do Asaas (token no cabeçalho `asaas-access-token`): o corpo só dispara a releitura da API | 4 |
 
-Contrato da fase 4: os esquemas Zod de pedido e resposta dessas rotas ficam em `src/regras/esquemas.ts` (seção "Fase 4"); as rotas chegam nos PRs seguintes. Escrita (`POST`, `PUT`, `PATCH`, `DELETE`) em `/api/contas/:contaId/*` com a conta sem gravar responde `403 { erro: "conta_somente_leitura", status }` (`CONTA_SOMENTE_LEITURA` em `worker/rotas/comum.ts`); ficam fora da checagem desativar membro, as rotas de assinatura, push, preferências, telemetria e exportação. `sem_permissao` fica para falta de permissão real.
+Contrato da fase 4: os esquemas Zod de pedido e resposta dessas rotas ficam em `src/regras/esquemas.ts` (seção "Fase 4"). Rotas de assinatura em `worker/rotas/assinatura.ts` (só gestor; outro perfil recebe 404), webhook em `worker/rotas/webhook-asaas.ts`.
+
+Erros das rotas de assinatura (`{ erro }`, às vezes com mais campos):
+
+| Status | `erro` | Quando |
+|---|---|---|
+| 409 | `fornecedor_pendente` | API de produção do Asaas com `FORNECEDOR.preenchido: false` (`src/regras/fornecedor.ts`): nenhuma cobrança real |
+| 503 | `asaas_nao_configurado` | `ASAAS_API_URL` fora do sandbox e da produção, ou sem chave |
+| 502 | `asaas_indisponivel` | o Asaas falhou ou não respondeu; nada foi gravado |
+| 409 | `sem_assinatura` | cancelar ou desistir sem assinatura no Asaas |
+| 409 | `ja_cancelada` | cancelar ou desistir de novo |
+| 409 | `cancelamento_agendado` | assinar com a assinatura atual `INACTIVE` (cancelamento agendado): usar "voltar a assinar" |
+| 409 | `sem_cancelamento_agendado` | voltar a assinar sem cancelamento agendado |
+| 409 | `fora_do_prazo` | desistir depois de 7 dias do primeiro pagamento (`DIAS_DESISTENCIA`) |
+| 409 | `sem_fatura_em_aberto` | assinar quando o Asaas não tem fatura em aberto para abrir |
+| 429 | `aguarde` + `tentarEm` | "Já paguei" de novo em menos de 30 s (por conta, gravado em `ultima_conferencia_em` num update atômico) |
+
+Comportamento:
+- **Assinar** (`POST .../assinatura`): reaproveita cliente e assinatura ativa achados pelo `externalReference` (= id da conta) antes de criar, para não duplicar em nova tentativa.
+- **Trocar plano** (D-30): `PUT` do valor na assinatura existente, sem `updatePendingPayments`; a fatura já gerada fica com o valor antigo. Para o Simples, `trocar_plano` desativa F e C.
+- **Cancelar**: assinatura `INACTIVE` no Asaas, faturas `PENDING` que vencem depois do fim do período pago são apagadas (ids na auditoria), `agendar_cancelamento(fim)`. Sem fatura paga, a conta vira `cancelada` na hora.
+- **Voltar a assinar**: `ACTIVE` com `nextDueDate` no dia seguinte ao `acesso_ate` (ou um mês depois, se uma fatura apagada foi restaurada), restaura as faturas apagadas pela auditoria do cancelamento e chama `desfazer_cancelamento`.
+- **Desistir** (até 7 dias do primeiro pagamento): estorna as faturas pagas (cartão e Pix por `/refund`; boleto por `/bankSlip/refund`, que devolve o link onde o pagador informa a conta), apaga a assinatura e cancela na hora. Resposta `{ estorno: { status: "em_processamento", url? } }`. Estorno recusado pelo Asaas (400, ex.: saldo) não impede a desistência: a rotina diária tenta de novo por 30 dias. Escrita (`POST`, `PUT`, `PATCH`, `DELETE`) em `/api/contas/:contaId/*` com a conta sem gravar responde `403 { erro: "conta_somente_leitura", status }` (`CONTA_SOMENTE_LEITURA` em `worker/rotas/comum.ts`); ficam fora da checagem desativar membro, as rotas de assinatura, push, preferências, telemetria e exportação. `sem_permissao` fica para falta de permissão real.
 
 A situação da assinatura sai sempre da API do Asaas (assinatura + faturas) pela função pura `situacaoAssinatura` (`src/regras/assinatura.ts`): removida → `cancelada`; `INACTIVE` → `ativa` até `acesso_ate`, depois `cancelada`; nenhuma fatura paga → `pendente`; fatura vencida → `em_atraso` até o 7º dia, `suspensa` a partir do 8º; senão `ativa`. O banco grava pelo `aplicar_situacao_assinatura` (MODELO-DE-DADOS §4).
 
@@ -104,7 +126,7 @@ O `usuarioId` vem sempre da sessão, nunca do corpo do pedido. O escritório ati
 
 | Quando | Rotina |
 |---|---|
-| Diário 3h (6h UTC) | Exclusão programada de anexos: aviso por e-mail a G e F 5 dias antes (P-07), exclusão no dia de `anexos_apagar_em` e limpeza de objetos sem linha. Na fase 4, depois dela: reconciliação das assinaturas com o Asaas |
+| Diário 3h (6h UTC) | Exclusão programada de anexos: aviso por e-mail a G e F 5 dias antes (P-07), exclusão no dia de `anexos_apagar_em` e limpeza de objetos sem linha. Depois dela, `rotinaAssinaturas` (`worker/rotinas/assinaturas.ts`): reconciliação de cada conta com assinatura (ou cortesia vencida há 89+ dias) com o Asaas, conversão em `cancelada` de suspensa ou cortesia vencida há 90 dias (só com aceite dos termos `2026-12-v2`; apaga a assinatura no Asaas e avisa por e-mail), nova tentativa de estorno das desistências, aviso de exclusão 7 dias antes, exclusão M-10 (no máximo 20 por dia: S3, Asaas e `excluir_conta_cancelada`) e retenção (`eventos_asaas` e `contas_encerradas` com 5 anos, `rateLimit` com 1 dia) |
 | Diário 8h (11h UTC) | Lembrete das cobranças do dia: push + e-mail para G e F de cada conta em que `conta_ativa` é verdadeira (rotina na fase 4, PR 8; o cron já está no `wrangler.jsonc` e o `scheduled` só roda a rotina do cron que disparou) |
 
 A passagem de `em_atraso` para só leitura no 8º dia não depende de cron: a própria `conta_ativa` compara `vencimento_em_aberto` com `hoje_br() - 7`; a reconciliação só atualiza o status para `suspensa`.
@@ -157,7 +179,10 @@ Papel na LGPD: a correspondente é a **controladora** dos dados dos clientes del
 - Troca de plano: atualizar o valor da assinatura existente, sem criar outra e sem mexer nas faturas já geradas (D-30).
 - Webhook em `/api/webhooks/asaas`, autenticado pelo token do painel do Asaas comparado em tempo constante. O corpo só fornece ids: o Worker relê assinatura e faturas na API e aplica `situacaoAssinatura`. Evento gravado em `eventos_asaas` pelo id na mesma transação (repetido é ignorado), sem o corpo.
 - Link de fatura ou estorno só é devolvido se for `https:` em `asaas.com` ou subdomínio dele.
-- URL da API em `ASAAS_API_URL` (`vars`): sandbox fora da produção. Chave e token do webhook são segredos (`docs/SEGREDOS.md`).
+- Webhook, passo a passo (`worker/rotas/webhook-asaas.ts`): token errado → 401 sem tocar no banco; corpo validado por Zod; numa transação só: grava o id do evento (repetido → 200 `repetido`), acha a conta pelo `subscription` (sem conta → `sem_conta`), trava a linha, relê assinatura e faturas na API, confere id, `customer` e `externalReference` (divergente → `divergente`, nada muda) e aplica a situação (`aplicado` ou `sem_mudanca`). Evento fora de ordem não importa: vale o que a API diz agora. Erro na releitura → 500 e rollback (o Asaas reenvia). Log só com id, tipo, conta e resultado.
+- Fatura paga abaixo do menor plano é tratada como suspeita (não ativa a conta) e vai para o log.
+- Chamadas por conta e dia: reconciliação 2 (assinatura + faturas); cada evento do webhook 2; "Já paguei" até 2 a cada 30 s; abrir a tela Assinatura 2.
+- URL da API em `ASAAS_API_URL` (`vars`): sandbox fora da produção. O Worker recusa cobrança na API de produção enquanto o fornecedor não estiver preenchido (`fornecedor_pendente`). Chave e token do webhook são segredos (`docs/SEGREDOS.md`).
 
 ### WhatsApp
 - Só link `wa.me/55<ddd><número>?text=...`. Sem API oficial na v1.

@@ -61,6 +61,8 @@ create type acao_auditoria as enum ('ver', 'criar', 'alterar', 'excluir', 'baixa
 | ultima_conferencia_em | timestamptz | "Já paguei": no máximo 1 conferência a cada 30 s |
 | ultimo_lembrete_em | date | lembrete diário: no máximo 1 por dia |
 | ultimo_dia_ativo | date | telemetria: primeiro uso de escrita do dia (fuso de Brasília) |
+| exclusao_aviso_em | date | M-10: dia em que saiu o e-mail "seus dados serão excluídos em 7 dias"; muda só por `marcar_aviso_exclusao` e é limpo ao voltar a assinar |
+| assinatura_criada_em | timestamptz | primeira assinatura no Asaas (`aplicar_assinatura_asaas`); vai para `contas_encerradas` |
 | importado_prototipo_em | timestamptz | impede importar duas vezes |
 | prototipo_origem | text unique | cópia do protótipo importada (D-40): a mesma cópia não entra em duas contas |
 | criado_em | timestamptz default now() | |
@@ -278,7 +280,21 @@ Sem limite de entradas (D-20). Visibilidade para o corretor conforme P-03 (filtr
 | recebido_em | timestamptz |
 | processado_em | timestamptz |
 
-Sem o corpo do webhook (fase 4): só ids e o que a releitura da API do Asaas achou, nada do pagador. Retenção de 5 anos (rotina diária, PR 2).
+Sem o corpo do webhook (fase 4): só ids e o que a releitura da API do Asaas achou, nada do pagador. Retenção de 5 anos: a rotina diária apaga os de `recebido_em` com mais de 5 anos.
+
+### contas_encerradas (M-10)
+| Campo | Tipo |
+|---|---|
+| conta_id | uuid pk (sem FK: a conta já foi apagada) |
+| nome_escritorio | text |
+| documento_titular | text |
+| asaas_customer_id | text null |
+| termos_versao, termos_aceitos_em | aceite do gestor no momento da exclusão |
+| assinatura_criada_em | timestamptz null |
+| cancelada_em | date null (`acesso_ate` ou o dia do pedido) |
+| excluida_em | date not null |
+
+O mínimo para obrigação fiscal e defesa em disputa de cobrança, guardado por 5 anos (a rotina diária apaga depois). RLS ligada, sem política para `app_user`; `app_system` só lê e apaga (insere só `excluir_conta_cancelada`). `delete` em `contas` foi revogado do `app_system`: a conta só some por essa função.
 
 ## 4. Funções auxiliares (security definer)
 
@@ -314,7 +330,18 @@ trocar_plano(conta, p_plano) returns int   -- para o Simples: desativa F e C e r
 definir_cortesia(conta, p_plano, p_ativa_ate, p_admin_id) -- confere "adminSistema" do p_admin_id, recusa data nova no
                                            -- passado (repetir a atual é aceito), p_plano nulo mantém, p_ativa_ate nulo
                                            -- encerra; grava auditoria (entidade cortesia, antes e depois)
+-- M-10 (exclusão de conta cancelada)
+exclusao_em(conta) returns date            -- security invoker; cancelada: coalesce(acesso_ate, cancelamento_pedido_em)+90; senão nulo.
+                                           -- execute também para app_user (/api/eu devolve exclusaoEm)
+marcar_aviso_exclusao(conta)               -- exclusao_aviso_em = hoje_br(); só conta cancelada
+excluir_conta_cancelada(conta) returns boolean -- as 5 condições: cancelada; aviso há 7 dias ou mais; 90 dias passados
+                                           -- (exclusao_em < hoje; sem data, não exclui); nenhum arquivo com apagado_em nulo
+                                           -- (erro arquivos_no_storage: o Worker apaga do S3 antes); trava a linha (for update).
+                                           -- Grava contas_encerradas, apaga arquivos, membros e a conta (cascata) com
+                                           -- app.importando ligado, e os "user" que ficaram sem conta (nunca adminSistema)
 ```
+
+`aplicar_assinatura_asaas` e `desfazer_cancelamento` também limpam `exclusao_aviso_em`.
 
 ## 5. Políticas RLS (resumo)
 
