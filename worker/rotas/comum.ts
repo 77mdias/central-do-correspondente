@@ -16,7 +16,7 @@ export const CONTA_SOMENTE_LEITURA = "conta_somente_leitura" as const;
 /** Erro de rota com status e corpo (sai como resposta, desfazendo a transação). */
 export class ErroRota extends Error {
   constructor(
-    public status: 400 | 403 | 404 | 409 | 413 | 415 | 502,
+    public status: 400 | 403 | 404 | 409 | 410 | 413 | 415 | 502,
     public corpo: Record<string, unknown>,
   ) {
     super(String(corpo.erro));

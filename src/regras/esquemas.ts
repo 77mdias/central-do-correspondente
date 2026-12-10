@@ -262,3 +262,69 @@ export const esquemaPreferencias = z.object({ lembreteEmail: z.boolean() });
 export const esquemaPeriodoRelatorio = z
   .object({ de: diaIso, ate: diaIso })
   .refine((p) => p.de <= p.ate, { message: "Período invertido", path: ["ate"] });
+
+/**
+ * `GET /api/contas/:contaId/exportacao` (só gestor, H7): os dados do escritório, sem anexos e sem nada de outra conta.
+ * O navegador monta o ZIP com um CSV por lista. Datas de calendário em `AAAA-MM-DD`; instantes em ISO com fuso.
+ */
+const centavosOuNulo = centavosInt.nullable();
+const pct = z.number().min(0).max(100).nullable();
+export const esquemaExportacao = z.object({
+  geradoEm: instante,
+  escritorio: z.object({ nome: z.string(), statusAssinatura: STATUS_ASSINATURA, exclusaoEm: diaIso.nullable() }),
+  clientes: z.array(
+    z.object({
+      id: z.uuid(),
+      corretorId: z.uuid().nullable(),
+      nome: z.string(),
+      cpf: z.string().nullable(),
+      whatsapp: z.string().nullable(),
+      email: z.string().nullable(),
+      modalidade: MODALIDADE.nullable(),
+      etapa: ETAPA,
+      valorImovelCentavos: centavosOuNulo,
+      valorFinanciadoCentavos: centavosOuNulo,
+      valorAvaliacaoCentavos: centavosOuNulo,
+      entradaCentavos: centavosOuNulo,
+      fgtsCentavos: centavosOuNulo,
+      subsidioCentavos: centavosOuNulo,
+      numeroContrato: z.string().nullable(),
+      dataAssinatura: diaIso.nullable(),
+      proximaCobranca: diaIso.nullable(),
+      intervaloCobranca: z.int(),
+      qtdCobrancas: z.int(),
+      ultimaCobranca: instante.nullable(),
+      observacoes: z.string().nullable(),
+      finalizadoEm: instante.nullable(),
+      pctContrato: pct, // remuneração (RN-17): vai porque só o gestor exporta
+      pctProprio: pct,
+      remuneracaoRecebidaEm: diaIso.nullable(),
+      criadoEm: instante,
+      atualizadoEm: instante,
+    }),
+  ),
+  corretores: z.array(
+    z.object({
+      id: z.uuid(),
+      nome: z.string(),
+      imobiliaria: z.string().nullable(),
+      whatsapp: z.string().nullable(),
+      creci: z.string().nullable(),
+      email: z.string().nullable(),
+      criadoEm: instante,
+      atualizadoEm: instante,
+    }),
+  ),
+  // só os marcados como recebidos
+  documentos: z.array(z.object({ clienteId: z.uuid(), tipo: z.string(), nome: z.string(), recebidoEm: diaIso })),
+  historico: z.array(
+    z.object({
+      id: z.uuid(),
+      clienteId: z.uuid(),
+      tipo: z.enum(["nota", "etapa", "cobranca", "documento", "contrato", "sistema"]),
+      texto: z.string(),
+      criadoEm: instante,
+    }),
+  ),
+});
+export type Exportacao = z.infer<typeof esquemaExportacao>;

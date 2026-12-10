@@ -89,7 +89,7 @@ Um único Worker (Hono) serve a SPA e expõe a API inteira. A cada pedido ele ab
 | `POST …/assinatura/cancelar` · `…/retomar` · `…/desistir` | Cancelar no fim do período pago (motivo de lista fechada), voltar a assinar durante o agendamento, desistir com estorno em até 7 dias do primeiro pagamento (G) | 4 |
 | `GET · PUT /api/contas/:contaId/preferencias` | `{ lembreteEmail }` do próprio membro, com a conta em qualquer status | 4 |
 | `GET /api/contas/:contaId/vgv/relatorio?de=&ate=` | Relatório de VGV e comissões do período (G, auditoria `exportar`) | 4 |
-| `GET /api/contas/:contaId/exportacao` | Todos os dados do escritório, sem anexos, também em modo leitura (G, auditoria `exportar`) | 4 |
+| `GET /api/contas/:contaId/exportacao` | Todos os dados do escritório, sem anexos, também em modo leitura (G, auditoria `exportar`; contrato em "Exportação dos dados do escritório", abaixo) | 4 |
 | `POST · DELETE /api/push/inscrever` · `GET /api/push/chave` · `POST /api/push/teste` | Inscrição de push do aparelho, chave VAPID pública e envio de teste (1 por minuto) | 4 |
 | `GET /api/sistema/contas?busca=&status=&cortesia=true` · `PATCH /api/sistema/contas/:id` | Painel do sistema (seção abaixo): lista com contagem por status e de cortesia; cortesia e plano por `definir_cortesia` (só `adminSistema`, com segundo fator) | 4 |
 | `POST /api/webhooks/asaas` | Eventos do Asaas (token no cabeçalho `asaas-access-token`): o corpo só dispara a releitura da API | 4 |
@@ -155,6 +155,26 @@ Comportamento:
 | 409 | `{ erro: "sessao_ativa" }` | `POST /api/eventos` com sessão: o navegador descarta o lote e não tenta de novo (depois do cadastro, os eventos vão pela rota da conta) |
 | 413 | `{ erro: "corpo_grande" }` | corpo acima de 8 KB |
 | 429 | `{ erro: "muitas_tentativas" }` + `Retry-After` | mais de 30 pedidos por minuto, por usuário (com sessão) ou por IP (visitante) |
+
+**Exportação dos dados do escritório** (H7; `worker/rotas/exportacao.ts`, esquema `esquemaExportacao` em `src/regras/esquemas.ts`). `GET /api/contas/:contaId/exportacao`, só o gestor ativo da conta, com a conta em qualquer status (pendente, cortesia, em atraso, suspensa, cancelamento agendado, cancelada até o dia da exclusão): é `GET`, fica fora do `conta_somente_leitura`. Lê como `app_user` numa consulta só (a RLS limita ao gestor e a consulta à conta da URL); o Postgres monta o JSON e o Worker repassa o texto. Grava auditoria `exportar` (entidade `conta`) e o evento `dados_escritorio_exportados` (T-24) como `app_system`; se a leitura ou a auditoria falham depois de conferido o gestor, grava `dados_escritorio_erro` (T-25) com `etapa` (`leitura` ou `auditoria`) e responde 500. O ZIP (um CSV por lista) é montado no navegador.
+
+- Resposta 200 (`application/json`, `Cache-Control: no-store`): `{ geradoEm, escritorio: { nome, statusAssinatura, exclusaoEm }, clientes, corretores, documentos, historico }`.
+  - `clientes`: todos os campos da ficha (contato, CPF, modalidade, etapa, valores em centavos, contrato, cobrança, observações), mais `pctContrato`, `pctProprio` e `remuneracaoRecebidaEm` (remuneração: só o gestor exporta). `corretorId` liga a `corretores`.
+  - `corretores`: `id, nome, imobiliaria, whatsapp, creci, email, criadoEm, atualizadoEm`.
+  - `documentos`: só os marcados como recebidos, `{ clienteId, tipo, nome, recebidoEm }`.
+  - `historico`: `{ id, clienteId, tipo, texto, criadoEm }`, por cliente e data.
+  - Sem anexos: nem a lista de `arquivos` nem o caminho no Storage (o nome do arquivo aparece só no texto do histórico, como na ficha); os arquivos se baixam pela ficha. Nada de outra conta.
+  - Datas de calendário em `AAAA-MM-DD`; instantes em ISO com fuso; escritório sem clientes devolve listas vazias.
+
+| Status | Corpo | Quando |
+|---|---|---|
+| 401 | `{ erro: "nao_autenticado" }` | sem sessão |
+| 403 | `{ erro: "sem_permissao" }` | funcionária ou corretor da conta |
+| 404 | `{ erro: "nao_encontrado" }` | não é membro ativo da conta (ou id inválido) |
+| 410 | `{ erro: "retencao_encerrada", exclusaoEm }` | conta cancelada depois do dia da exclusão (`exclusao_em`), enquanto a rotina diária ainda não apagou; depois de apagada, 404 |
+| 500 | `{ erro: "interno" }` | falha na leitura ou na auditoria (T-25) |
+
+Tamanho: uma resposta só, sem paginação. O Worker não cria um objeto por linha (repassa o texto do Postgres), então o custo é a string em memória: um escritório com mil clientes e dezenas de linhas de histórico cada fica em poucos MB. Se uma conta chegar perto de dezenas de MB, a rota passa a paginar (§11 do desenho da fase 4).
 
 A situação da assinatura sai sempre da API do Asaas (assinatura + faturas) pela função pura `situacaoAssinatura` (`src/regras/assinatura.ts`): removida → `cancelada`; `INACTIVE` → `ativa` até `acesso_ate`, depois `cancelada`; nenhuma fatura paga → `pendente`; fatura vencida → `em_atraso` até o 7º dia, `suspensa` a partir do 8º; senão `ativa`. O banco grava pelo `aplicar_situacao_assinatura` (MODELO-DE-DADOS §4).
 
