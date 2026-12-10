@@ -16,3 +16,10 @@ export function SoEscritorio({ children }: { children: ReactNode }) {
   if (escritorio.perfil === "corretor") return <Navigate to={`/e/${escritorio.contaId}`} replace />;
   return <>{children}</>;
 }
+
+/** Telas só do gestor (Assinatura): funcionária e corretor voltam para o início do escritório, sem mensagem (H3). */
+export function SoGestor({ children }: { children: ReactNode }) {
+  const escritorio = useOutletContext<EscritorioResumo>();
+  if (escritorio.perfil !== "gestor") return <Navigate to={`/e/${escritorio.contaId}`} replace />;
+  return <>{children}</>;
+}
