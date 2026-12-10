@@ -34,3 +34,10 @@ export function tipoDocumento(s: string): "cpf" | "cnpj" | null {
   if (validarCnpj(d)) return "cnpj";
   return null;
 }
+
+/** CPF/CNPJ só com os 4 últimos dígitos (tela Assinatura e painel do sistema): `***.***.*89-09`. */
+export function mascararDocumento(d: string): string {
+  const molde = d.length === 14 ? "##.###.###/####-##" : "###.###.###-##";
+  let i = 0;
+  return molde.replace(/#/g, () => (i++ >= d.length - 4 ? d[i - 1]! : "*"));
+}
