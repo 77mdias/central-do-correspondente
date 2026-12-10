@@ -18,6 +18,7 @@ export function EscolherEscritorio({ eu }: { eu: Eu }) {
         ))}
       </ul>
       <Link to="/criar-escritorio" className="text-sm text-marca underline">Criar outro escritório</Link>
+      {eu.usuario.adminSistema && <Link to="/sistema" className="text-sm text-marca underline">Painel do sistema</Link>}
     </TelaSimples>
   );
 }

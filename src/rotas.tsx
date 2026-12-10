@@ -22,6 +22,8 @@ import { EscolherEscritorio } from "./telas/EscolherEscritorio";
 import { EsqueciSenha } from "./telas/EsqueciSenha";
 import { Landing } from "./telas/Landing";
 import { NovaSenha } from "./telas/NovaSenha";
+import { SegundoFator } from "./telas/SegundoFator";
+import { PainelSistema, SoAdmin } from "./telas/Sistema";
 import { Privacidade, Termos } from "./telas/TermosPrivacidade";
 
 /**
@@ -66,5 +68,8 @@ export const rotas = createBrowserRouter([
   { path: "/nova-senha", element: <NovaSenha /> },
   { path: "/convite/:token", element: <AceitarConvite /> },
   { path: "/escritorios", element: <ExigeSessao>{(eu) => <EscolherEscritorio eu={eu} />}</ExigeSessao> },
+  // painel do sistema (RF-68): fora de /e/:contaId; para quem não é admin, igual a rota inexistente
+  { path: "/sistema", element: <SoAdmin><PainelSistema /></SoAdmin> },
+  { path: "/sistema/segundo-fator", element: <SoAdmin><SegundoFator /></SoAdmin> },
   { path: "*", element: <Navigate to="/" replace /> },
 ]);
