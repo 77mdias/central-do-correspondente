@@ -1,3 +1,14 @@
+/**
+ * Recusa de escrita porque a conta está em modo leitura (E-06): avisada aqui, num ponto só, para a casca abrir o
+ * diálogo da recusa em qualquer tela. `detail` é o status da assinatura que veio com o erro.
+ */
+export const recusasModoLeitura = new EventTarget();
+
+function erroDaApi(status: number, dados: { erro?: string; campos?: string[]; status?: string }) {
+  if (dados.erro === "conta_somente_leitura") recusasModoLeitura.dispatchEvent(new CustomEvent("recusa", { detail: dados.status }));
+  return new ErroApi(status, dados.erro ?? "interno", dados.campos ?? []);
+}
+
 export class ErroApi extends Error {
   constructor(
     public status: number,
@@ -11,8 +22,8 @@ export class ErroApi extends Error {
 /** Envio de anexo (multipart). Mesmo tratamento de erro do `api`. */
 export async function enviarArquivo<T>(caminho: string, form: FormData): Promise<T> {
   const r = await fetch(caminho, { method: "POST", body: form, credentials: "same-origin" });
-  const dados = (await r.json().catch(() => ({}))) as { erro?: string; campos?: string[] };
-  if (!r.ok) throw new ErroApi(r.status, dados.erro ?? "interno", dados.campos ?? []);
+  const dados = (await r.json().catch(() => ({}))) as { erro?: string; campos?: string[]; status?: string };
+  if (!r.ok) throw erroDaApi(r.status, dados);
   return dados as T;
 }
 
@@ -26,7 +37,7 @@ export async function api<T>(caminho: string, init: { method?: string; body?: un
     credentials: "same-origin",
   });
   if (r.status === 204) return undefined as T;
-  const dados = (await r.json().catch(() => ({}))) as { erro?: string; campos?: string[] };
-  if (!r.ok) throw new ErroApi(r.status, dados.erro ?? "interno", dados.campos ?? []);
+  const dados = (await r.json().catch(() => ({}))) as { erro?: string; campos?: string[]; status?: string };
+  if (!r.ok) throw erroDaApi(r.status, dados);
   return dados as T;
 }

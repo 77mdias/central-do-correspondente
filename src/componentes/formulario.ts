@@ -13,6 +13,7 @@ export function mensagemDeErro(e: unknown): string {
   if (e instanceof ErroApi) {
     if (e.status === 429) return "Muitas tentativas. Espere um pouco e tente de novo.";
     if (e.codigo === "validacao") return "Confira os campos marcados.";
+    if (e.codigo === "conta_somente_leitura") return "Não foi salvo: o escritório está em modo leitura.";
   }
   return "Não deu certo agora. Tente de novo em instantes.";
 }

@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { ROTULO_PERFIL } from "@/regras/rotulos";
 import type { Eu } from "@/tipos-api";
 import { FaixaConta } from "./FaixaConta";
+import { RecusaModoLeitura } from "./RecusaModoLeitura";
 import { PainelFicha } from "@/telas/ficha/PainelFicha";
 import { PainelFichaPortal } from "@/telas/ficha/PainelFichaPortal";
 import { ProvedorEnviou } from "./Enviou";
@@ -45,7 +46,9 @@ export function Casca({ eu }: { eu: Eu }) {
   const raiz = `/e/${escritorio.contaId}`;
   // o atalho de importação some quando o escritório já tem clientes (só funciona em conta vazia)
   const semClientes = clientes.data?.length === 0;
-  const itens: { para: string; rotulo: string; fim: boolean; contador?: "clientes" | "cobrar" | "portal" }[] = ehCorretor
+  // conta que pede atenção do gestor: ponto no item "Assinatura" (DESIGN_SPEC §5.2)
+  const atencao = ["pendente", "em_atraso", "suspensa"].includes(escritorio.statusAssinatura) && !(escritorio.ativa && escritorio.statusAssinatura === "pendente");
+  const itens: { para: string; rotulo: string; fim: boolean; contador?: "clientes" | "cobrar" | "portal"; atencao?: boolean }[] = ehCorretor
     ? [{ para: raiz, rotulo: "Meus clientes", fim: true, contador: "portal" }]
     : [
     { para: raiz, rotulo: "Início", fim: true },
@@ -57,6 +60,7 @@ export function Casca({ eu }: { eu: Eu }) {
           { para: `${raiz}/vgv`, rotulo: "VGV e comissões", fim: false },
           ...(semClientes ? [{ para: `${raiz}/importar`, rotulo: "Importar do protótipo", fim: false }] : []),
           { para: `${raiz}/equipe`, rotulo: "Equipe e acessos", fim: false },
+          { para: `${raiz}/assinatura`, rotulo: "Assinatura", fim: false, atencao },
         ]
       : []),
       ];
@@ -80,7 +84,15 @@ export function Casca({ eu }: { eu: Eu }) {
           }
         >
           <span className="flex w-full items-center justify-between gap-2">
-            {i.rotulo}
+            {i.atencao ? (
+              <>
+                <span aria-hidden="true">{i.rotulo}</span>
+                <span className="sr-only">{i.rotulo}, precisa de atenção</span>
+                <span aria-hidden="true" className={cn("size-2 rounded-full", escritorio.statusAssinatura === "suspensa" ? "bg-perigo" : "bg-aviso-texto")} />
+              </>
+            ) : (
+              i.rotulo
+            )}
             {i.contador === "portal" ? (
               <ContadorPortal conta={escritorio.contaId} />
             ) : (
@@ -151,6 +163,7 @@ export function Casca({ eu }: { eu: Eu }) {
           </div>
         </dialog>
         <FaixaConta escritorio={escritorio} />
+        <RecusaModoLeitura escritorio={escritorio} />
         <main className="mx-auto flex w-full max-w-[75rem] flex-col gap-6 p-4 min-[900px]:p-8">
           {ehCorretor ? (
             <>
