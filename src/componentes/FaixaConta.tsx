@@ -1,7 +1,9 @@
-import { Link } from "react-router";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router";
 import { type EscritorioConta, useAssinatura } from "@/consultas-assinatura";
 import { cn } from "@/lib/cn";
 import { dataBr, dataCurta, diasAte, hojeBr, somarDias } from "@/regras/datas";
+import { primeiraVezNaSessao, registrar } from "@/telemetria";
 
 export const MODO_LEITURA = "A conta está em modo leitura. Fale com o gestor do escritório.";
 
@@ -95,7 +97,13 @@ const TONS = {
  */
 export function FaixaConta({ escritorio }: { escritorio: EscritorioConta }) {
   const faixa = faixaDaConta(escritorio, hojeBr());
-  // telemetria: T-11 (faixa exibida: status e perfil, uma vez por sessão por status)
+  const visivel = !!faixa;
+  // nome da tela pela rota (/e/:contaId/clientes → "clientes"; o início é "inicio"), sem ids
+  const tela = (useLocation().pathname.split("/")[3] || "inicio").replace(/[^a-z]/g, "_");
+  const { contaId, statusAssinatura } = escritorio;
+  useEffect(() => {
+    if (visivel && primeiraVezNaSessao(`faixa:${contaId}:${statusAssinatura}`)) registrar("faixa_conta_exibida", { tela }, contaId);
+  }, [visivel, contaId, statusAssinatura, tela]);
   return (
     <div aria-live={faixa?.tom === "erro" ? "assertive" : "polite"}>
       {faixa && (
@@ -119,7 +127,7 @@ function AcaoFaixa({ contaId, acao }: { contaId: string; acao: NonNullable<Faixa
     "inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-current px-4 py-2.5 text-sm font-medium transition-colors duration-[120ms] hover:bg-black/20 active:translate-y-px";
   if (url)
     return (
-      <a href={url} target="_blank" rel="noopener noreferrer" className={classe}>
+      <a href={url} target="_blank" rel="noopener noreferrer" className={classe} onClick={() => registrar("fatura_aberta", { motivo: "atraso" }, contaId)}>
         {acao.rotulo} <span aria-hidden="true">↗</span>
         <span className="sr-only"> (abre em nova aba)</span>
       </a>

@@ -37,7 +37,6 @@ export function RecusaModoLeitura({ escritorio }: { escritorio: EscritorioResumo
   useEffect(() => {
     const ouvir = (ev: Event) => {
       setRecusa({ status: (ev as CustomEvent<StatusAssinatura | undefined>).detail });
-      // telemetria: T-12 (gravação recusada por modo leitura: perfil e tela)
       void consultas.invalidateQueries({ queryKey: chaves.eu });
     };
     recusasModoLeitura.addEventListener("recusa", ouvir);
