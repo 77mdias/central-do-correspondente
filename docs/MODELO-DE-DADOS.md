@@ -299,6 +299,20 @@ Sem o corpo do webhook (fase 4): só ids e o que a releitura da API do Asaas ach
 
 O mínimo para obrigação fiscal e defesa em disputa de cobrança, guardado por 5 anos (a rotina diária apaga depois). RLS ligada, sem política para `app_user`; `app_system` só lê e apaga (insere só `excluir_conta_cancelada`). `delete` em `contas` foi revogado do `app_system`: a conta só some por essa função.
 
+### eventos_produto (M-9)
+| Campo | Tipo |
+|---|---|
+| id | bigint identity pk |
+| nome | text (`[a-z_]`, nomes do catálogo em `src/regras/telemetria.ts`) |
+| conta_id | uuid null → contas (`on delete cascade`); nulo para o visitante |
+| perfil | text null (`gestor`, `funcionaria`, `corretor`, `admin_sistema`, `visitante`) |
+| status_conta | text null (status da conta no momento; `cortesia` = pendente com `ativa_ate` em vigor) |
+| origem | text null (`web`, `pwa`; só eventos de tela) |
+| props | jsonb objeto, até 1 KB, só as chaves do esquema do evento |
+| criado_em | timestamptz (horário do servidor) |
+
+Telemetria de produto (ARQUITETURA, "Telemetria"). Dado pseudonimizado (`conta_id` + `perfil` + horário identificam o gestor no plano Simples): sem `usuario_id`, IP, user agent, e-mail, nome, documento nem texto livre. RLS ligada, sem política; nenhum grant ao `app_user`; `app_system` insere, lê e apaga. Retenção de 13 meses pela rotina diária.
+
 ## 4. Funções auxiliares (security definer)
 
 ```sql
@@ -364,6 +378,7 @@ excluir_conta_cancelada(conta) returns boolean -- as 5 condições: cancelada; a
 | auditoria | gestor | gatilhos; `app_user` insere só `ver` e `baixar` em nome próprio, na conta em que é do escritório; o corretor registra `ver` (entidade `cliente`) e `baixar` só nos próprios clientes (fase 3) |
 | push_inscricoes | o próprio usuário | o próprio usuário |
 | eventos_asaas | ninguém | só Worker |
+| eventos_produto | ninguém (só `app_system`) | só Worker (`app_system`) |
 
 Storage (`documentos`): inserir quando o primeiro segmento do caminho é uma conta em que o usuário pode anexar para aquele cliente; **sem select** para usuários comuns.
 
