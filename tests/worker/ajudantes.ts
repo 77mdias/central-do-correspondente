@@ -13,7 +13,9 @@ export function appDeTeste(envExtra: Partial<typeof TEST_ENV> = {}, { fetchAsaas
   const emails: Email[] = [];
   // sem dublê, qualquer chamada ao Asaas falha (nenhum teste fala com a API de verdade)
   const app = criarApp({ enviarEmail: async (e) => void emails.push(e), fetchAsaas: fetchAsaas ?? (async () => { throw new Error("Asaas sem dublê"); }) });
-  const ip = `198.51.100.${Math.floor(Math.random() * 250) + 1}`; // um IP por app de teste: o limite de login é por IP
+  const n = (max: number) => Math.floor(Math.random() * max);
+  // um IP por app de teste, na faixa 198.18.0.0/15: o limite de login é por IP, e com o rateLimit atômico 250 IPs colidiam na suíte
+  const ip = `198.${18 + n(2)}.${n(256)}.${n(254) + 1}`;
   const req = async (caminho: string, init: { method?: string; body?: unknown; cookie?: string } = {}) =>
     app.request(
       caminho,
