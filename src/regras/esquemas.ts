@@ -148,7 +148,7 @@ const diaIso = z.iso.date();
 const instante = z.iso.datetime({ offset: true });
 const centavosInt = z.int().min(0);
 /** Link do Asaas (fatura ou estorno): o Worker só devolve https em asaas.com ou subdomínio dele. */
-const urlAsaas = z.url({ protocol: /^https$/, hostname: /^(.+\.)?asaas\.com$/ });
+export const urlAsaas = z.url({ protocol: /^https$/, hostname: /^(.+\.)?asaas\.com$/ });
 
 /** `GET /api/eu`, por escritório: o que já vinha e o estado da assinatura para as faixas. */
 export const esquemaEscritorioResumo = z.object({

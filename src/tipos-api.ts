@@ -11,10 +11,15 @@ export type EscritorioResumo = {
   plano: Plano;
   statusAssinatura: StatusAssinatura;
   ativa: boolean; // pode gravar (conta_ativa)
+  ativaAte: string | null; // cortesia
+  faturaVencidaEm: string | null; // vencimento_em_aberto
+  acessoAte: string | null; // fim do período pago com cancelamento agendado
+  cancelamentoAgendado: boolean;
+  exclusaoEm: string | null; // conta cancelada: dia em que os dados serão apagados
 };
 
 /** `termosPendentes`: a versão aceita dos termos não é a atual (RF-67); a SPA pede o novo aceite. */
-export type Eu = { usuario: { id: string; nome: string; email: string }; escritorios: EscritorioResumo[]; termosPendentes: boolean };
+export type Eu = { usuario: { id: string; nome: string; email: string; adminSistema: boolean }; escritorios: EscritorioResumo[]; termosPendentes: boolean };
 
 export type Equipe = {
   membros: { id: string; nome: string; email: string; perfil: Perfil; status: "ativo" | "desativado" }[];

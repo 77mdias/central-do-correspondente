@@ -8,12 +8,15 @@ import { TEST_ENV } from "../test-env";
 export const ctxDeTeste = { waitUntil: (p: Promise<unknown>) => void p.catch(() => undefined), passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
 
 /** App com e-mails coletados em memória. `req` manda JSON, a origem certa e o cookie, se houver. */
-export function appDeTeste(envExtra: Partial<typeof TEST_ENV> = {}) {
+export function appDeTeste(envExtra: Partial<typeof TEST_ENV> = {}, { fetchAsaas }: { fetchAsaas?: typeof fetch } = {}) {
   const env = { ...TEST_ENV, ...envExtra };
   const emails: Email[] = [];
-  const app = criarApp({ enviarEmail: async (e) => void emails.push(e) });
-  const ip = `198.51.100.${Math.floor(Math.random() * 250) + 1}`; // um IP por app de teste: o limite de login é por IP
-  const req = (caminho: string, init: { method?: string; body?: unknown; cookie?: string } = {}) =>
+  // sem dublê, qualquer chamada ao Asaas falha (nenhum teste fala com a API de verdade)
+  const app = criarApp({ enviarEmail: async (e) => void emails.push(e), fetchAsaas: fetchAsaas ?? (async () => { throw new Error("Asaas sem dublê"); }) });
+  const n = (max: number) => Math.floor(Math.random() * max);
+  // um IP por app de teste, na faixa 198.18.0.0/15: o limite de login é por IP, e com o rateLimit atômico 250 IPs colidiam na suíte
+  const ip = `198.${18 + n(2)}.${n(256)}.${n(254) + 1}`;
+  const req = async (caminho: string, init: { method?: string; body?: unknown; cookie?: string } = {}) =>
     app.request(
       caminho,
       {
@@ -27,7 +30,9 @@ export function appDeTeste(envExtra: Partial<typeof TEST_ENV> = {}) {
   /** Envio multipart (anexos): sem content-type, o FormData define o limite. */
   const enviar = (caminho: string, form: FormData, cookie: string) =>
     app.request(caminho, { method: "POST", headers: { origin: env.APP_URL, "cf-connecting-ip": ip, cookie }, body: form }, env, ctxDeTeste);
-  return { app, req, enviar, emails };
+  /** Pedido com cabeçalhos livres (webhook do Asaas). */
+  const bruto = (caminho: string, init: RequestInit) => app.request(caminho, init, env, ctxDeTeste);
+  return { app, req, enviar, emails, bruto };
 }
 
 // pool próprio do Better Auth nos testes: o poolSystem tem uma conexão só, e o Better Auth precisa de mais de uma

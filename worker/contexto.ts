@@ -1,4 +1,5 @@
 import { createMiddleware } from "hono/factory";
+import type { Asaas } from "./asaas";
 import type { Auth } from "./auth";
 import type { Pools } from "./db";
 import type { Email } from "./email";
@@ -8,7 +9,7 @@ export type Usuario = { id: string; email: string; nome: string };
 
 export type AppTipos = {
   Bindings: Env;
-  Variables: { pools: Pools; auth: Auth; enviar: (e: Email) => void; usuario: Usuario | null };
+  Variables: { pools: Pools; auth: Auth; asaas: Asaas; enviar: (e: Email) => void; usuario: Usuario | null };
 };
 
 export const exigirUsuario = createMiddleware<AppTipos>(async (c, next) => {

@@ -1,20 +1,30 @@
 import { criarApp } from "./app";
+import { criarAsaas } from "./asaas";
 import { abrirPools } from "./db";
 import { criarEnvio } from "./email";
 import { registrarErro } from "./log";
 import type { Env } from "./env";
 import { rotinaAnexos } from "./rotinas/anexos";
+import { rotinaAssinaturas } from "./rotinas/assinaturas";
 import { criarS3 } from "./s3";
 
-/** Cron das 6h UTC (3h de Brasília): rotina de anexos (RF-27). */
+/** Cron das 6h UTC (3h de Brasília): rotina de anexos (RF-27) e, depois dela, a das assinaturas (§3.4, §3.7). */
 async function rotinasDiarias(env: Env) {
   const pools = abrirPools(env);
+  const s3 = criarS3(env);
+  const enviar = criarEnvio(env);
   try {
-    const r = await rotinaAnexos({ pool: pools.system, s3: criarS3(env), enviar: criarEnvio(env), appUrl: env.APP_URL });
+    const r = await rotinaAnexos({ pool: pools.system, s3, enviar, appUrl: env.APP_URL });
     console.log("rotina de anexos", r); // só contagens
   } catch (e) {
     // sem relançar: o erro sem tratamento iria para o log com a mensagem inteira
     registrarErro("rotina diária", e);
+  }
+  try {
+    const r = await rotinaAssinaturas({ pool: pools.system, asaas: criarAsaas(env), s3, enviar, appUrl: env.APP_URL });
+    console.log("rotina das assinaturas", r); // só contagens
+  } catch (e) {
+    registrarErro("rotina das assinaturas", e);
   } finally {
     await pools.fechar();
   }

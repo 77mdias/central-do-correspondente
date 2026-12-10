@@ -1,0 +1,202 @@
+import { somarDias } from "../../src/regras/datas";
+import { criarAsaas } from "../../worker/asaas";
+import type { Email } from "../../worker/email";
+import { rotinaAssinaturas } from "../../worker/rotinas/assinaturas";
+import type { S3 } from "../../worker/s3";
+import { type Cenario, criarCenario, linha, poolOwner, poolSystem } from "../db/ajudantes";
+import { TEST_ENV } from "../test-env";
+import { type AsaasFalso, type Assinatura, asaasFalso } from "./asaas-falso";
+import { hojeBanco } from "./cenario";
+
+// Rotina diária das assinaturas (§3.4 e §3.7): reconciliação, conversão em cancelada, aviso de 7 dias, exclusão e retenção.
+
+let s: Cenario;
+let falso: AsaasFalso;
+let hoje: string;
+let emails: Email[];
+let apagados: string[];
+let s3Falha: boolean;
+const s3 = {
+  apagar: async (caminho: string) => {
+    if (s3Falha) throw new Error("storage fora");
+    apagados.push(caminho);
+  },
+} as unknown as S3;
+
+beforeEach(async () => {
+  s = await criarCenario();
+  await poolOwner.query("truncate eventos_asaas, contas_encerradas");
+  falso = asaasFalso();
+  hoje = await hojeBanco();
+  emails = [];
+  apagados = [];
+  s3Falha = false;
+});
+
+const rodar = () =>
+  rotinaAssinaturas({ pool: poolSystem, asaas: criarAsaas(TEST_ENV, falso.fetch), s3, enviar: async (e) => void emails.push(e), appUrl: TEST_ENV.APP_URL });
+
+/** Assinatura da conta no dublê, com uma fatura paga, e os ids gravados na conta. */
+async function comAssinatura(conta: string) {
+  const sub: Assinatura = { id: `sub_${conta.slice(0, 8)}`, customer: `cus_${conta.slice(0, 8)}`, externalReference: conta, value: 149, nextDueDate: hoje, status: "ACTIVE", deleted: false, billingType: "UNDEFINED", cycle: "MONTHLY" };
+  falso.assinaturas.set(sub.id, sub);
+  falso.pagar(falso.gerarFatura(sub, somarDias(hoje, -40)), somarDias(hoje, -40));
+  await poolOwner.query("update contas set asaas_customer_id = $2, asaas_subscription_id = $3 where id = $1", [conta, sub.customer, sub.id]);
+  return sub;
+}
+const vencida = (sub: Assinatura, diasAtras: number) => {
+  const f = falso.gerarFatura(sub, somarDias(hoje, -diasAtras));
+  f.status = "OVERDUE";
+  return f;
+};
+const conta = (id: string) =>
+  linha<{ s: string; v: string | null; acesso: string | null; aviso: string | null; exclusao: string | null }>(
+    `select status_assinatura as s, vencimento_em_aberto::text as v, acesso_ate::text as acesso, exclusao_aviso_em::text as aviso,
+            exclusao_em(id)::text as exclusao from contas where id = $1`,
+    [id],
+  );
+const termosV2 = (usuario: string) => poolOwner.query(`update "user" set "termosVersao" = '2026-12-v2' where id = $1`, [usuario]);
+
+describe("reconciliação", () => {
+  test("RN-16: no 7º dia em_atraso, no 8º suspensa, sem depender do webhook", async () => {
+    const sub = await comAssinatura(s.contaB);
+    const f = vencida(sub, 7);
+    await rodar();
+    expect(await conta(s.contaB)).toMatchObject({ s: "em_atraso", v: f.dueDate });
+    f.dueDate = somarDias(hoje, -8);
+    const r = await rodar();
+    expect(await conta(s.contaB)).toMatchObject({ s: "suspensa", v: f.dueDate });
+    expect(r).toMatchObject({ reconciliadas: 1, mudancas: 1, falhas: 0 });
+  });
+
+  test("fim do cancelamento agendado: cancelada no dia seguinte a acesso_ate", async () => {
+    const sub = await comAssinatura(s.contaB);
+    sub.status = "INACTIVE";
+    await poolOwner.query("update contas set acesso_ate = hoje_br() - 1, cancelamento_pedido_em = now() - interval '20 days' where id = $1", [s.contaB]);
+    await rodar();
+    expect((await conta(s.contaB)).s).toBe("cancelada");
+  });
+
+  test("Asaas fora numa conta não para as outras", async () => {
+    await comAssinatura(s.contaB);
+    const outra = await comAssinatura(s.contaSimples);
+    vencida(outra, 10);
+    falso.falhas.push({ padrao: new RegExp(`/subscriptions/sub_${s.contaB.slice(0, 8)}`), status: 503 });
+    const r = await rodar();
+    expect(r.falhas).toBe(1);
+    expect((await conta(s.contaSimples)).s).toBe("suspensa");
+  });
+});
+
+describe("conversão em cancelada (90 dias, termos v2)", () => {
+  test("suspensa: no 89º dia não converte; no 90º converte, cancela no Asaas e avisa o gestor", async () => {
+    await termosV2(s.gB);
+    const sub = await comAssinatura(s.contaB);
+    const f = vencida(sub, 97); // início do modo leitura = vencimento + 8 = 89 dias atrás
+    await rodar();
+    expect((await conta(s.contaB)).s).toBe("suspensa");
+    f.dueDate = somarDias(hoje, -98);
+    const r = await rodar();
+    expect(r.convertidas).toBe(1);
+    expect(await conta(s.contaB)).toEqual({ s: "cancelada", v: null, acesso: hoje, aviso: null, exclusao: somarDias(hoje, 90) });
+    expect(sub.deleted).toBe(true);
+    expect(emails).toHaveLength(1);
+    expect(emails[0]).toMatchObject({ para: "gb@b.com" });
+    expect(emails[0]!.assunto).toMatch(/cancelada/);
+    expect(emails[0]!.texto).toContain(`/e/${s.contaB}/assinatura`);
+  });
+
+  test("gestor ainda nos termos v1 não converte", async () => {
+    await poolOwner.query(`update "user" set "termosVersao" = 'v1' where id = $1`, [s.gB]);
+    const sub = await comAssinatura(s.contaB);
+    vencida(sub, 200);
+    await rodar();
+    expect((await conta(s.contaB)).s).toBe("suspensa");
+    expect(sub.deleted).toBe(false);
+  });
+
+  test("cortesia vencida sem assinatura: 89º dia não, 90º sim (sem chamar o Asaas)", async () => {
+    await termosV2(s.gS);
+    await poolOwner.query("update contas set status_assinatura = 'pendente', ativa_ate = hoje_br() - 90 where id = $1", [s.contaSimples]);
+    await rodar();
+    expect((await conta(s.contaSimples)).s).toBe("pendente");
+    await poolOwner.query("update contas set ativa_ate = hoje_br() - 91 where id = $1", [s.contaSimples]);
+    await rodar();
+    expect(await conta(s.contaSimples)).toMatchObject({ s: "cancelada", acesso: hoje, aviso: null });
+    expect(falso.chamadas).toHaveLength(0);
+  });
+});
+
+describe("aviso de 7 dias e exclusão", () => {
+  test("avisa o gestor 7 dias antes, uma vez só, e grava exclusao_aviso_em", async () => {
+    await poolOwner.query("update contas set status_assinatura = 'cancelada', acesso_ate = hoje_br() - 82 where id = $1", [s.contaB]);
+    await rodar();
+    expect(emails).toHaveLength(0); // faltam 8 dias
+    await poolOwner.query("update contas set acesso_ate = hoje_br() - 83 where id = $1", [s.contaB]);
+    expect((await rodar()).avisos).toBe(1);
+    expect((await rodar()).avisos).toBe(0);
+    expect(emails).toHaveLength(1);
+    expect(emails[0]!.assunto).toMatch(/serão apagados/);
+    expect((await conta(s.contaB)).aviso).toBe(hoje);
+  });
+
+  test("exclui no 91º dia: Storage, Asaas e banco, nessa ordem", async () => {
+    const sub = await comAssinatura(s.contaA);
+    await poolOwner.query(
+      "update contas set status_assinatura = 'cancelada', acesso_ate = hoje_br() - 91, exclusao_aviso_em = hoje_br() - 7 where id = $1",
+      [s.contaA],
+    );
+    const r = await rodar();
+    expect(r.excluidas).toBe(1);
+    expect(apagados).toEqual([`${s.contaA}/${s.cliente1A}/x.pdf`]);
+    expect(sub.deleted).toBe(true);
+    expect((await poolOwner.query("select 1 from contas where id = $1", [s.contaA])).rowCount).toBe(0);
+    expect((await poolOwner.query("select 1 from contas_encerradas where conta_id = $1", [s.contaA])).rowCount).toBe(1);
+  });
+
+  test("Storage fora: a conta fica e tenta no dia seguinte", async () => {
+    await poolOwner.query(
+      "update contas set status_assinatura = 'cancelada', acesso_ate = hoje_br() - 91, exclusao_aviso_em = hoje_br() - 7 where id = $1",
+      [s.contaA],
+    );
+    s3Falha = true;
+    expect(await rodar()).toMatchObject({ excluidas: 0, falhas: 1 });
+    expect((await poolOwner.query("select 1 from contas where id = $1", [s.contaA])).rowCount).toBe(1);
+    s3Falha = false;
+    expect((await rodar()).excluidas).toBe(1);
+  });
+
+  test("sem aviso há 7 dias, não exclui", async () => {
+    await poolOwner.query(
+      "update contas set status_assinatura = 'cancelada', acesso_ate = hoje_br() - 100, exclusao_aviso_em = hoje_br() - 3 where id = $1",
+      [s.contaB],
+    );
+    expect((await rodar()).excluidas).toBe(0);
+  });
+});
+
+test("estorno da desistência que ficou para depois: a rotina tenta de novo", async () => {
+  const sub = await comAssinatura(s.contaB);
+  const paga = falso.faturasDe(sub.id)[0]!;
+  await poolOwner.query(
+    `insert into auditoria (conta_id, acao, entidade, entidade_id, detalhe) values ($1, 'alterar', 'assinatura', $1, $2)`,
+    [s.contaB, JSON.stringify({ operacao: "desistir", faturas: [paga.id] })],
+  );
+  await poolOwner.query("update contas set status_assinatura = 'cancelada' where id = $1", [s.contaB]);
+  expect((await rodar()).estornos).toBe(1);
+  expect(paga.status).toBe("REFUNDED");
+  expect((await rodar()).estornos).toBe(0);
+});
+
+test("retenção: eventos do Asaas e contas encerradas com mais de 5 anos saem", async () => {
+  await poolOwner.query(
+    `insert into eventos_asaas (id, tipo, recebido_em, processado_em) values ('evt_velho', 'X', now() - interval '5 years 1 day', now()), ('evt_novo', 'X', now() - interval '4 years', now())`,
+  );
+  await poolOwner.query(
+    `insert into contas_encerradas (conta_id, nome_escritorio, documento_titular, excluida_em) values
+       (gen_random_uuid(), 'Velha', '12345678909', hoje_br() - interval '5 years 1 day'), (gen_random_uuid(), 'Nova', '12345678909', hoje_br() - 30)`,
+  );
+  expect((await rodar()).apagadosAntigos).toBe(2);
+  expect((await poolOwner.query("select id from eventos_asaas")).rows).toEqual([{ id: "evt_novo" }]);
+  expect((await poolOwner.query("select nome_escritorio from contas_encerradas")).rows).toEqual([{ nome_escritorio: "Nova" }]);
+});
