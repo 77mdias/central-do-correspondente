@@ -3,6 +3,8 @@ import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, ErroApi } from "@/api";
 import { errosPorCampo, mensagemDeErro } from "@/componentes/formulario";
+import { PassosCadastro } from "@/componentes/PassosCadastro";
+import { ResumoContrato } from "@/componentes/ResumoContrato";
 import { Aviso, Botao, Campo, TelaSimples } from "@/componentes/ui";
 import { OssosFormulario } from "@/componentes/Esqueleto";
 import { chaves, useEu } from "@/consultas";
@@ -14,12 +16,15 @@ const ROTULOS: Record<string, string> = { documento: "Confira o CPF ou CNPJ", se
 
 export function CriarEscritorio() {
   const [params] = useSearchParams();
-  const planoInicial: Plano = params.get("plano") === "com_corretores" ? "com_corretores" : "simples";
+  // plano da página de venda (?plano=), conferido contra a lista do contrato; sem ele, nenhum vem marcado
+  const doLink = esquemaEscritorio.shape.plano.safeParse(params.get("plano"));
+  const planoInicial: Plano | null = doLink.success ? doLink.data : null;
   const eu = useEu();
   const logado = !!eu.data;
   const navegar = useNavigate();
   const consultas = useQueryClient();
-  const [plano, setPlano] = useState<Plano>(planoInicial);
+  const [plano, setPlano] = useState<Plano | null>(planoInicial);
+  const [trocandoPlano, setTrocandoPlano] = useState(!planoInicial);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [erroGeral, setErroGeral] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -30,20 +35,26 @@ export function CriarEscritorio() {
     const dados = { ...Object.fromEntries(f), plano, aceitouTermos: f.get("aceitouTermos") === "on" };
     const v = (logado ? esquemaEscritorio : esquemaCadastro).safeParse(dados);
     setErroGeral("");
-    if (!v.success) return setErros(errosPorCampo(v.error));
+    // telemetria: T-03 (erro de validação no cadastro: só o nome do campo, nunca o valor)
+    if (!v.success) {
+      setErros({ ...errosPorCampo(v.error), ...(plano ? {} : { plano: "Escolha um plano" }) });
+      if (!plano) setTrocandoPlano(true);
+      return;
+    }
     setErros({});
     setEnviando(true);
     try {
       const r = await api<{ ok?: true; contaId?: string }>("/api/cadastro", { body: dados });
+      // telemetria: T-02 (cadastro enviado com sucesso: plano)
       if (r.contaId) {
         await consultas.invalidateQueries({ queryKey: chaves.eu });
-        navegar(`/e/${r.contaId}`);
+        navegar(`/e/${r.contaId}/assinatura`); // conta nova é pendente: vai para o pagamento
       } else {
         navegar(`/confirme-o-email?email=${encodeURIComponent(String(f.get("email") ?? ""))}`);
       }
     } catch (e) {
       if (e instanceof ErroApi && e.campos.length) setErros(Object.fromEntries(e.campos.map((c) => [c, ROTULOS[c] ?? "Confira este campo"])));
-      setErroGeral(mensagemDeErro(e));
+      setErroGeral(e instanceof ErroApi ? mensagemDeErro(e) : "Não conseguimos criar a conta agora. Confira a internet e tente de novo.");
     } finally {
       setEnviando(false);
     }
@@ -53,8 +64,19 @@ export function CriarEscritorio() {
 
   return (
     <TelaSimples titulo="Criar escritório">
+      <PassosCadastro atual={1} />
       <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
         {erroGeral && <Aviso tom="erro">{erroGeral}</Aviso>}
+        {plano && !trocandoPlano && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-borda bg-superficie-sutil p-3.5">
+            <p className="text-sm font-medium text-texto">
+              Plano {PLANOS[plano].nome} · <span className="font-mono-tabular">{formatarReais(PLANOS[plano].precoCentavos)}</span> por mês
+            </p>
+            <button type="button" onClick={() => setTrocandoPlano(true)} className="min-h-11 text-sm font-medium text-acento underline underline-offset-2">
+              Trocar plano
+            </button>
+          </div>
+        )}
         {!logado && (
           <>
             <Campo id="nome" name="nome" rotulo="Seu nome" autoComplete="name" erro={erros.nome} />
@@ -64,19 +86,20 @@ export function CriarEscritorio() {
         )}
         <Campo id="nomeEscritorio" name="nomeEscritorio" rotulo="Nome do escritório" autoComplete="organization" erro={erros.nomeEscritorio} />
         <Campo id="documento" name="documento" rotulo="CPF ou CNPJ do titular" inputMode="numeric" erro={erros.documento} />
-        <fieldset className="flex flex-col gap-2">
+        {trocandoPlano && (
+        <fieldset className="flex flex-col gap-2" aria-describedby={erros.plano ? "plano-erro" : undefined}>
           <legend className="mb-1 text-sm font-medium text-texto">Plano</legend>
           {(Object.keys(PLANOS) as Plano[]).map((p) => (
             <label
               key={p}
               className="flex cursor-pointer items-start gap-3 rounded-lg border border-borda bg-superficie p-3.5 transition-colors hover:border-borda-campo has-checked:border-acento has-checked:bg-acento-suave/40"
             >
-              <input type="radio" name="plano" value={p} checked={plano === p} onChange={() => setPlano(p)} className="mt-1 accent-acento" />
+              <input type="radio" name="plano" value={p} checked={plano === p} onChange={() => setPlano(p)} className="mt-1 size-5 accent-acento" />
               <span className="flex-1">
                 <span className="flex flex-wrap items-center justify-between gap-2 font-medium text-texto">
                   <span>{PLANOS[p].nome} — <span className="font-mono-tabular">{formatarReais(PLANOS[p].precoCentavos)}/mês</span></span>
                   {p === "com_corretores" && (
-                    <span className="font-mono-tabular rounded border border-borda bg-superficie px-1.5 py-0.5 text-[11px] font-medium text-texto">
+                    <span className="font-mono-tabular rounded border border-borda bg-superficie px-1.5 py-0.5 text-xs font-medium text-texto">
                       Portal
                     </span>
                   )}
@@ -87,7 +110,10 @@ export function CriarEscritorio() {
               </span>
             </label>
           ))}
+          {erros.plano && <p id="plano-erro" className="text-sm text-perigo">{erros.plano}</p>}
         </fieldset>
+        )}
+        <ResumoContrato plano={plano} recolhivel />
         <div className="flex flex-col gap-1">
           <label className="flex items-start gap-3 text-sm text-texto-2">
             <input type="checkbox" name="aceitouTermos" className="mt-0.5 size-4 accent-acento" aria-describedby={erros.aceitouTermos ? "termos-erro" : undefined} />
@@ -100,7 +126,10 @@ export function CriarEscritorio() {
           </label>
           {erros.aceitouTermos && <p id="termos-erro" className="text-sm text-perigo">{erros.aceitouTermos}</p>}
         </div>
-        <Botao type="submit" carregando={enviando}>Criar escritório</Botao>
+        <Botao type="submit" carregando={enviando}>
+          {enviando ? "Criando sua conta…" : logado ? "Criar escritório e continuar" : "Criar conta e continuar"}
+        </Botao>
+        <p className="text-sm text-texto-2">Você paga no próximo passo, por cartão, Pix ou boleto. Pode cancelar quando quiser.</p>
       </form>
       {!logado && (
         <p className="text-sm text-texto-2">
