@@ -110,6 +110,18 @@ export function Casca({ eu }: { eu: Eu }) {
           Trocar de escritório
         </NavLink>
       )}
+      {eu.usuario.adminSistema && (
+        <NavLink
+          to="/sistema"
+          onClick={() => gaveta.current?.close()}
+          className={cn(
+            "flex min-h-11 items-center rounded-lg px-3 text-sm text-texto-2 transition-colors duration-[120ms] hover:bg-superficie-sutil hover:text-texto",
+            eu.escritorios.length > 1 ? "" : "mt-2",
+          )}
+        >
+          Painel do sistema
+        </NavLink>
+      )}
     </nav>
   );
 
