@@ -28,7 +28,7 @@ const base: Assinatura = {
   podeDesistir: false,
   estorno: null,
 };
-const escritorio: EscritorioConta = { contaId: "c1", nomeEscritorio: "Silva", perfil: "gestor", plano: "com_corretores", statusAssinatura: "ativa", ativa: true };
+const escritorio: EscritorioConta = { contaId: "c1", nomeEscritorio: "Silva", perfil: "gestor", plano: "com_corretores", statusAssinatura: "ativa", ativa: true, ativaAte: null, faturaVencidaEm: null, acessoAte: null, cancelamentoAgendado: false, exclusaoEm: null };
 
 function html(no: ReactNode, a: Assinatura = base, extra?: (q: QueryClient) => void) {
   const q = new QueryClient();

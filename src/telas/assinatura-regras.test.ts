@@ -16,8 +16,8 @@ const base: Assinatura = {
   estorno: null,
 };
 const hoje = "2026-12-10";
-const grava = { ativa: true };
-const naoGrava = { ativa: false };
+const grava = { ativa: true, ativaAte: null };
+const naoGrava = { ativa: false, ativaAte: null };
 
 test("estado da tela pelo status da assinatura", () => {
   expect(estadoDaTela({ ...base, status: "pendente" }, naoGrava, hoje)).toBe("aguardando");
@@ -29,9 +29,9 @@ test("estado da tela pelo status da assinatura", () => {
   expect(estadoDaTela({ ...base, status: "cancelada", estorno: { status: "em_processamento" } }, naoGrava, hoje)).toBe("desistencia");
 });
 
-test("cortesia: ativaAte no futuro; sem o campo, pendente que grava", () => {
+test("cortesia: ativaAte no futuro; sem a data, pendente que grava", () => {
   expect(estadoDaTela({ ...base, status: "pendente" }, { ativa: true, ativaAte: "2027-03-31" }, hoje)).toBe("cortesia");
-  expect(estadoDaTela({ ...base, status: "pendente" }, { ativa: true }, hoje)).toBe("cortesia");
+  expect(estadoDaTela({ ...base, status: "pendente" }, { ativa: true, ativaAte: null }, hoje)).toBe("cortesia");
   // cortesia vencida volta ao status da assinatura
   expect(estadoDaTela({ ...base, status: "pendente" }, { ativa: false, ativaAte: "2026-12-01" }, hoje)).toBe("aguardando");
   // quem paga e tem data de cortesia continua "ativa"

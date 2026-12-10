@@ -9,6 +9,11 @@ const conta = (o: Partial<EscritorioConta>): EscritorioConta => ({
   plano: "com_corretores",
   statusAssinatura: "ativa",
   ativa: true,
+  ativaAte: null,
+  faturaVencidaEm: null,
+  acessoAte: null,
+  cancelamentoAgendado: false,
+  exclusaoEm: null,
   ...o,
 });
 const perfis = ["gestor", "funcionaria", "corretor"] as const;

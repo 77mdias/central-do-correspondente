@@ -40,7 +40,7 @@ const base: Assinatura = {
   podeDesistir: false,
   estorno: null,
 };
-const escritorio: EscritorioConta = { contaId: "c1", nomeEscritorio: "Silva", perfil: "gestor", plano: "com_corretores", statusAssinatura: "ativa", ativa: true };
+const escritorio: EscritorioConta = { contaId: "c1", nomeEscritorio: "Silva", perfil: "gestor", plano: "com_corretores", statusAssinatura: "ativa", ativa: true, ativaAte: null, faturaVencidaEm: null, acessoAte: null, cancelamentoAgendado: false, exclusaoEm: null };
 const eu = { usuario: { id: "u", nome: "Ana", email: "a@x.com" }, escritorios: [escritorio], termosPendentes: false };
 
 type Chamada = { metodo: string; caminho: string; corpo: unknown };
