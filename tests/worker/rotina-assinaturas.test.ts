@@ -219,3 +219,13 @@ test("retenção: eventos do Asaas e contas encerradas com mais de 5 anos saem",
   expect((await poolOwner.query("select id from eventos_asaas")).rows).toEqual([{ id: "evt_novo" }]);
   expect((await poolOwner.query("select nome_escritorio from contas_encerradas")).rows).toEqual([{ nome_escritorio: "Nova" }]);
 });
+
+test("retenção: eventos de produto com mais de 13 meses saem (M-9)", async () => {
+  await poolOwner.query(
+    `insert into eventos_produto (nome, conta_id, criado_em) values
+       ('evento_velho', $1, now() - interval '13 months 1 day'), ('evento_novo', $1, now() - interval '12 months')`,
+    [s.contaA],
+  );
+  expect((await rodar()).apagadosAntigos).toBe(1);
+  expect((await poolOwner.query("select nome from eventos_produto where nome like 'evento_%'")).rows).toEqual([{ nome: "evento_novo" }]);
+});

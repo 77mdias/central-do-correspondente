@@ -168,12 +168,14 @@ export async function rotinaAssinaturas({ pool, asaas, s3, enviar, appUrl }: Dep
     }
   }
 
-  // 6. Retenção: eventos do Asaas e registros de contas excluídas com mais de 5 anos (G-06); limites de tentativa velhos
+  // 6. Retenção: eventos do Asaas e registros de contas excluídas com mais de 5 anos (G-06), eventos de produto com
+  // mais de 13 meses (M-9); limites de tentativa velhos
   const antigos = await Promise.all([
     pool.query("delete from eventos_asaas where recebido_em < now() - interval '5 years'"),
     pool.query("delete from contas_encerradas where excluida_em < hoje_br() - interval '5 years'"),
+    pool.query("delete from eventos_produto where criado_em < now() - interval '13 months'"),
     pool.query(`delete from "rateLimit" where "lastRequest" < $1`, [Date.now() - 86_400_000]),
   ]);
-  r.apagadosAntigos = (antigos[0].rowCount ?? 0) + (antigos[1].rowCount ?? 0);
+  r.apagadosAntigos = (antigos[0].rowCount ?? 0) + (antigos[1].rowCount ?? 0) + (antigos[2].rowCount ?? 0);
   return r;
 }
