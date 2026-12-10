@@ -212,10 +212,14 @@ export const esquemaDesistencia = z.object({ estorno });
 /** 403 de escrita em conta que não grava (pendente, suspensa, cancelada ou cortesia vencida). */
 export const esquemaContaSomenteLeitura = z.object({ erro: z.literal("conta_somente_leitura"), status: STATUS_ASSINATURA });
 
-/** Painel do sistema: `GET /api/sistema/contas?busca=&status=`. */
+/**
+ * Painel do sistema: `GET /api/sistema/contas?busca=&status=&cortesia=true`. `cortesia=true` traz só as contas com
+ * `ativa_ate >= hoje_br()` (cortesia não é status: combina com `busca` e `status`); ausente ou `false` não filtra.
+ */
 export const esquemaBuscaContasSistema = z.object({
   busca: z.string().trim().max(120).optional(),
   status: STATUS_ASSINATURA.optional(),
+  cortesia: z.stringbool().optional(),
 });
 export const esquemaContasSistema = z.object({
   contas: z.array(
@@ -230,7 +234,9 @@ export const esquemaContasSistema = z.object({
       criadaEm: instante,
     }),
   ),
+  // as duas contagens são sempre sobre todas as contas, sem os filtros (os números dos filtros não mudam ao filtrar)
   contagem: z.record(STATUS_ASSINATURA, z.int().min(0)),
+  contagemCortesia: z.int().min(0),
 });
 /** `PATCH /api/sistema/contas/:id`: `ativaAte: null` encerra a cortesia; ausente mantém. */
 export const esquemaCortesia = z

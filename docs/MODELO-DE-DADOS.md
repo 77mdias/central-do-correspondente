@@ -88,6 +88,9 @@ Tabela de usuário do Better Auth 1.7.16 (nome padrão, colunas em camelCase), j
 | termosVersao | text | versão aceita (`rascunho-1` na fase 1) |
 | termosAceitosEm | timestamptz | |
 | adminSistema | boolean default false | painel do sistema |
+| twoFactorEnabled | boolean default false | segundo fator cadastrado (plugin `twoFactor`, M-8); só o administrador usa |
+
+**twoFactor** (M-8, plugin do Better Auth): `id`, `userId` → "user" (cascade), `secret` e `backupCodes` (cifrados com o `BETTER_AUTH_SECRET`), `verified`, `failedVerificationCount`, `lockedUntil`. Só `app_system`; RLS ligada sem política, nenhum grant ao `app_user`.
 
 ### membros
 | Campo | Tipo | Nota |
@@ -376,6 +379,7 @@ Storage (`documentos`): inserir quando o primeiro segmento do caminho é uma con
 | `tg_auditoria` | clientes, corretores, arquivos, membros | Grava criar/alterar/excluir em `auditoria` |
 | `tg_limite_plano` | membros (insert/update) | Recusa funcionária e corretor ativos em conta do plano `simples` (RN-18) |
 | `tg_limite_convite` | convites (insert) | Recusa convite em conta `simples` e segundo convite/funcionária (RN-18) |
+| `user_sai_do_admin` | "user" (update de adminSistema para false) | Apaga a linha de `twoFactor` e desliga `twoFactorEnabled` (M-8) |
 
 Com `em_importacao()` verdadeiro (só dentro de `importar_prototipo` e da rotina diária de anexos, que também liga `app.importando`: apagar anexo pelo prazo ou marcar o aviso não é atualização do processo), os gatilhos de clientes não tocam em `atualizado_em`, `finalizado_em` e `data_assinatura` nem escrevem histórico, e `tg_atualizado_em`, `tg_auditoria` e `tg_percentual` não agem: as datas e os percentuais do protótipo ficam como estão. `anexos_apagar_em` continua calculado.
 

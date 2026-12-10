@@ -82,7 +82,7 @@ Os valores secretos (os quatro primeiros e o último, porque as strings de conex
 
 | Variável | Onde | Valor de produção |
 |---|---|---|
-| `BETTER_AUTH_SECRET` | segredo do Worker | novo, gerado com `openssl rand -base64 32` (nunca o de desenvolvimento) |
+| `BETTER_AUTH_SECRET` | segredo do Worker | novo, gerado com `openssl rand -base64 32` (nunca o de desenvolvimento). Também cifra o segredo TOTP e os códigos de recuperação do segundo fator: trocá-lo invalida os dois, e cada administrador do sistema cadastra o segundo fator de novo (com a conexão de dono, `delete from "twoFactor"; update "user" set "twoFactorEnabled" = false;` antes, senão o login pede um código que não confere mais) |
 | `EMAIL_API_KEY` | segredo do Worker | chave de API da Resend (D-38), com permissão só de envio. Com ela, o Worker envia pela Resend e ignora `EMAIL_API_URL` |
 | `DB_APP` | Hyperdrive | string de conexão do Supabase com o papel `app_user` |
 | `DB_SYSTEM` | Hyperdrive | string de conexão do Supabase com o papel `app_system` |
