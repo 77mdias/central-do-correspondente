@@ -125,6 +125,33 @@ describe("segundo fator", () => {
     expect(status[5]).toBe(429);
       });
 
+  test("trava da conta (S-1): 5 códigos errados de IPs diferentes travam por 15 min, mesmo com o código certo, e vão ao log", async () => {
+    const a = await admin();
+    const { uri } = await cadastrarSegundoFator(a.cookie);
+    const avisos: unknown[] = [];
+    const original = console.warn;
+    console.warn = (x: unknown) => void avisos.push(x);
+    const tentar = async (code: string) => {
+      const aparelho = appDeTeste(); // um IP por tentativa: o limite por IP (5 a cada 5 min) nunca chega
+      const desafio = cookieDe(await aparelho.req("/api/auth/sign-in/email", { body: { email: a.email, password: SENHA } }));
+      return aparelho.req("/api/auth/two-factor/verify-totp", { body: { code }, cookie: desafio });
+    };
+    try {
+      for (let i = 0; i < 5; i++) expect((await tentar("000000")).status).toBe(401);
+      const r = await tentar(codigo(uri));
+      expect(r.status).toBe(429);
+      expect(await r.json()).toMatchObject({ code: "ACCOUNT_TEMPORARILY_LOCKED" });
+    } finally {
+      console.warn = original;
+    }
+    const travado = await linha<{ min: number }>(`select round(extract(epoch from "lockedUntil" - now()) / 60)::int as min from "twoFactor" where "userId" = $1`, [a.id]);
+    expect(travado.min).toBe(15);
+    expect(avisos).toEqual([
+      { onde: "auth", evento: "segundo_fator_travado", motivo: "conta_travada", usuario: a.id },
+      { onde: "auth", evento: "segundo_fator_travado", motivo: "tentativa_com_conta_travada", usuario: a.id },
+    ]);
+  });
+
   test("segredo e códigos de recuperação guardados cifrados; tirar o adminSistema apaga o segundo fator", async () => {
     const a = await admin();
     const { uri, backupCodes } = await cadastrarSegundoFator(a.cookie);
