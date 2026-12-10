@@ -4,6 +4,7 @@ import { mascararDocumento } from "../../src/regras/documento";
 import { esquemaBuscaContasSistema, esquemaCortesia, type esquemaContasSistema, STATUS_ASSINATURA } from "../../src/regras/esquemas";
 import { emSistema } from "../assinatura";
 import type { AppTipos } from "../contexto";
+import { registrarCortesia } from "../telemetria";
 import { corpo, ErroRota, ids, naoEncontrado, responderErro, SEM_PERMISSAO } from "./comum";
 
 // Painel do sistema (RF-68, H4; ARQUITETURA fase 4 §4): todas as contas, então lê e grava como app_system, só depois
@@ -78,6 +79,7 @@ rotasSistema.patch("/sistema/contas/:id", async (c) => {
       // ativaAte ausente mantém a data atual (definir_cortesia aceita repetir a data, mesmo vencida)
       const ate = ativaAte === undefined ? atual.rows[0]!.ate : ativaAte;
       await db.query("select definir_cortesia($1, $2, $3, $4)", [conta, plano ?? null, ate, c.var.usuario!.id]);
+      if (ativaAte !== undefined) await registrarCortesia(db, conta!, ate);
     });
     return c.body(null, 204);
   } catch (e) {

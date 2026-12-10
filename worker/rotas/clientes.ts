@@ -8,6 +8,7 @@ import { faltando, situacaoCobranca } from "../../src/regras/processo";
 import type { AtualizacaoRecente, ClienteLista, Ficha } from "../../src/tipos-api";
 import { type AppTipos, exigirUsuario } from "../contexto";
 import { criarS3 } from "../s3";
+import { registrarPrimeiroCliente } from "../telemetria";
 import { corpo, ehResposta, emTransacao, ErroRota, exigirEscritorio, ids, naoEncontrado, semPermissao } from "./comum";
 
 export const rotasClientes = new Hono<AppTipos>();
@@ -84,7 +85,7 @@ rotasClientes.get("/contas/:contaId/clientes", async (c) => {
 rotasClientes.post("/contas/:contaId/clientes", async (c) => {
   const r = await emTransacao(c, async (db) => {
     const [conta] = ids(c, "contaId");
-    await exigirEscritorio(db, conta!);
+    const perfil = await exigirEscritorio(db, conta!);
     const d = await corpo(c, esquemaNovoCliente);
     const origem = await origemTexto(db, conta!, d.corretorId);
     // RF-11: entra em Documentação pendente, com cobrança hoje e intervalo de 3 dias
@@ -99,9 +100,11 @@ rotasClientes.post("/contas/:contaId/clientes", async (c) => {
     await db.query(`insert into historico (conta_id, cliente_id, usuario_id, tipo, texto) values ($1, $2, meu_usuario_id(), 'nota', $3)`, [
       conta, id, `Cliente cadastrado · ${origem}`,
     ]);
-    return { id };
+    return { id, conta: conta!, perfil };
   });
-  return ehResposta(r) ? r : c.json(r, 201);
+  if (ehResposta(r)) return r;
+  await registrarPrimeiroCliente(c.var.pools.system, r.conta, r.perfil);
+  return c.json({ id: r.id }, 201);
 });
 
 // ── ficha ─────────────────────────────────────────────────────────────────
