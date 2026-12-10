@@ -339,7 +339,6 @@ export function DialogoCortesia({
   const salvar = useMutation({
     mutationFn: (corpo: { plano?: Plano; ativaAte?: string | null }) => api(`/api/sistema/contas/${conta.id}`, { method: "PATCH", body: corpo }),
     onSuccess: (_, corpo) => {
-      // telemetria: T-14 (admin salvou ou encerrou a cortesia)
       const fim = corpo.ativaAte === undefined ? (temCortesia ? conta.ativaAte : null) : corpo.ativaAte;
       return aoConcluir(
         corpo.ativaAte === null

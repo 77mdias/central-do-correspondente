@@ -86,7 +86,7 @@ export function Entrar() {
             setErro("");
             setPasso(passo === "app" ? "recuperacao" : "app");
           }}
-          className="self-start text-sm text-marca underline"
+          className="min-h-11 self-start text-sm text-marca underline"
         >
           {passo === "app" ? "Usar um código de recuperação" : "Usar o código do aplicativo"}
         </button>

@@ -13,6 +13,7 @@ import { cn } from "@/lib/cn";
 import { formatarReais } from "@/regras/dinheiro";
 import { esquemaCadastro, esquemaEscritorio } from "@/regras/esquemas";
 import { type Plano, PLANOS } from "@/regras/planos";
+import { descarregar, descartarSessaoAnonima, errosRegistrados, registrar, sessaoAnonimaId } from "@/telemetria";
 import { ABRE, estadoAs, FECHA } from "./landing/expediente";
 import { EVENTO_MINUTO, Fatos, OFERTA, PASSOS_COBRANCA, ReguaDoExpediente, ResumoExpediente, TrilhoCobrancas, VistaFicha, VistaGestor, VistaInicio } from "./landing/Vistas";
 
@@ -389,11 +390,13 @@ const FormularioCadastro = memo(function FormularioCadastro() {
     };
     const v = esquemaCadastro.safeParse(dados);
     setErroGeral("");
-    if (!v.success) return setErros(errosPorCampo(v.error));
+    if (!v.success) return setErros(errosRegistrados(errosPorCampo(v.error)));
     setErros({});
     setEnviando(true);
     try {
-      const r = await api<{ ok?: true; contaId?: string }>("/api/cadastro", { body: dados });
+      descarregar(); // os eventos do visitante saem antes da sessão nascer: depois dela, /api/eventos responde 409
+      const r = await api<{ ok?: true; contaId?: string }>("/api/cadastro", { body: { ...dados, sessaoAnonimaId: sessaoAnonimaId() } });
+      descartarSessaoAnonima();
       if (r.contaId) {
         await consultas.invalidateQueries({ queryKey: chaves.eu });
         navegar(`/e/${r.contaId}/assinatura`); // conta nova é pendente: vai para o pagamento
@@ -402,7 +405,7 @@ const FormularioCadastro = memo(function FormularioCadastro() {
       }
     } catch (e) {
       if (e instanceof ErroApi && e.campos.length) {
-        setErros(Object.fromEntries(e.campos.map((c) => [c, ROTULOS_ERRO[c] ?? "Confira este campo"])));
+        setErros(errosRegistrados(Object.fromEntries(e.campos.map((c) => [c, ROTULOS_ERRO[c] ?? "Confira este campo"]))));
       }
       setErroGeral(mensagemDeErro(e));
     } finally {
@@ -480,8 +483,7 @@ const FormularioCadastro = memo(function FormularioCadastro() {
           {PLANOS[plano].nome}: {formatarReais(PLANOS[plano].precoCentavos)} por mês, renovação automática · Cartão, Pix ou boleto
         </p>
         <ResumoContrato plano={plano} recolhivel className="text-left" />
-        {/* telemetria: T-01 (clicou em "Assinar": plano) */}
-        <Botao type="submit" carregando={enviando} className="mt-1">
+        <Botao type="submit" carregando={enviando} className="mt-1" onClick={() => registrar("venda_assinar_clicado", { plano })}>
           Assinar plano
         </Botao>
       </form>
