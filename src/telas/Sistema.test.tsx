@@ -9,6 +9,7 @@ import { chaves } from "@/consultas";
 import { dataBr, hojeBr, somarDias } from "@/regras/datas";
 import type { EscritorioResumo, Eu } from "@/tipos-api";
 import { EscolherEscritorio } from "./EscolherEscritorio";
+import { SegundoFator } from "./SegundoFator";
 import { PainelSistema, SoAdmin } from "./Sistema";
 
 // O jsdom não tem showModal/close do <dialog>: o mínimo fica aqui (como em Assinatura.dialogos.test.tsx).
@@ -102,18 +103,28 @@ describe("acesso", () => {
     expect(pedidosLista()).toEqual([]);
   });
 
+  test("cadastro do segundo fator: quem não é admin volta para / sem ver a tela nem chamar o Better Auth", async () => {
+    // a API deixa qualquer usuário ligar o segundo fator: a oferta do cadastro é só para administrador (rotas.tsx)
+    montar(<SoAdmin><SegundoFator /></SoAdmin>, { eu: euDe(false, [escritorio]) });
+    expect(await screen.findByText("Página inicial")).toBeTruthy();
+    expect(screen.queryByLabelText("Confirme sua senha")).toBeNull();
+    expect(chamadas.filter((c) => c.caminho.includes("/api/auth"))).toEqual([]);
+  });
+
   test("link 'Painel do sistema' só para admin, no menu e na escolha de escritório", () => {
     montar(<Casca eu={euDe(true, [escritorio])} />, { em: "/e/c1" });
     expect(screen.getAllByRole("link", { name: "Painel do sistema" }).length).toBeGreaterThan(0);
     cleanup();
     montar(<Casca eu={euDe(false, [escritorio])} />, { em: "/e/c1" });
     expect(screen.queryByRole("link", { name: "Painel do sistema" })).toBeNull();
+    expect(screen.queryByText(/segundo fator/i)).toBeNull();
     cleanup();
     montar(<EscolherEscritorio eu={euDe(true, [escritorio])} />, { em: "/escritorios" });
     expect(screen.getByRole("link", { name: "Painel do sistema" }).getAttribute("href")).toBe("/sistema");
     cleanup();
     montar(<EscolherEscritorio eu={euDe(false, [escritorio])} />, { em: "/escritorios" });
     expect(screen.queryByRole("link", { name: "Painel do sistema" })).toBeNull();
+    expect(screen.queryByText(/segundo fator/i)).toBeNull();
   });
 });
 
