@@ -1,7 +1,7 @@
 import { somarDias } from "../../src/regras/datas";
 import { criarAsaas } from "../../worker/asaas";
 import type { Email } from "../../worker/email";
-import { rotinaAssinaturas } from "../../worker/rotinas/assinaturas";
+import { LIMITE_EVENTOS_ANONIMOS, LIMITE_EVENTOS_TOTAL, rotinaAssinaturas } from "../../worker/rotinas/assinaturas";
 import type { S3 } from "../../worker/s3";
 import { type Cenario, criarCenario, linha, poolOwner, poolSystem } from "../db/ajudantes";
 import { TEST_ENV } from "../test-env";
@@ -228,4 +228,62 @@ test("retenção: eventos de produto com mais de 13 meses saem (M-9)", async () 
   );
   expect((await rodar()).apagadosAntigos).toBe(1);
   expect((await poolOwner.query("select nome from eventos_produto where nome like 'evento_%'")).rows).toEqual([{ nome: "evento_novo" }]);
+});
+
+describe("alerta de volume da telemetria (T-1)", () => {
+  /** n eventos ao meio-dia de ontem (Brasília); anônimos sem conta. */
+  const eventosOntem = (n: number, conta: string | null) =>
+    poolOwner.query(
+      `insert into eventos_produto (nome, conta_id, criado_em)
+         select 'pagina_vista', $2::uuid, ((hoje_br() - 1)::timestamp + interval '12 hours') at time zone 'America/Sao_Paulo' from generate_series(1, $1::int)`,
+      [n, conta],
+    );
+  const alertas = () => emails.filter((e) => e.assunto.startsWith("Telemetria"));
+  let log: ReturnType<typeof vi.spyOn>;
+  const logsVolume = () => log.mock.calls.filter((c: unknown[]) => (c[0] as { evento?: string } | undefined)?.evento === "telemetria_volume_alto");
+
+  beforeEach(async () => {
+    await poolOwner.query(`update "user" set "adminSistema" = true where email = 'ga@a.com'`);
+    log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  });
+  afterEach(() => log.mockRestore());
+
+  test("no limite não alerta; hoje e anteontem não contam", async () => {
+    await eventosOntem(LIMITE_EVENTOS_ANONIMOS, null);
+    await poolOwner.query(`insert into eventos_produto (nome, criado_em) select 'pagina_vista', now() from generate_series(1, 10)`);
+    await poolOwner.query(
+      `insert into eventos_produto (nome, criado_em) select 'pagina_vista', (hoje_br() - 1)::timestamp at time zone 'America/Sao_Paulo' - interval '1 second' from generate_series(1, 10)`,
+    );
+    const r = await rodar();
+    expect(r).toMatchObject({ eventosOntem: LIMITE_EVENTOS_ANONIMOS, eventosAnonimosOntem: LIMITE_EVENTOS_ANONIMOS, falhas: 0 });
+    expect(alertas()).toEqual([]);
+    expect(logsVolume()).toEqual([]);
+  });
+
+  test("acima do limite de anônimos: log só com contagens e um e-mail ao administrador", async () => {
+    await eventosOntem(LIMITE_EVENTOS_ANONIMOS + 1, null);
+    await eventosOntem(3, s.contaA);
+    await rodar();
+    expect(logsVolume()).toEqual([[{ onde: "rotina", evento: "telemetria_volume_alto", anonimos: LIMITE_EVENTOS_ANONIMOS + 1, total: LIMITE_EVENTOS_ANONIMOS + 4 }]]);
+    expect(alertas().map((e) => e.para)).toEqual(["ga@a.com"]);
+  });
+
+  test("acima do limite total (com conta) alerta; a segunda execução no dia não manda outro e-mail", async () => {
+    await eventosOntem(LIMITE_EVENTOS_TOTAL + 1, s.contaA);
+    await rodar();
+    await rodar();
+    expect(alertas()).toHaveLength(1);
+    expect(logsVolume()).toHaveLength(2);
+  });
+
+  test("falha no e-mail não derruba a rotina e a próxima execução tenta de novo", async () => {
+    await eventosOntem(LIMITE_EVENTOS_ANONIMOS + 1, null);
+    const r = await rotinaAssinaturas({
+      pool: poolSystem, asaas: criarAsaas(TEST_ENV, falso.fetch), s3, appUrl: TEST_ENV.APP_URL,
+      enviar: async () => { throw new Error("resend fora"); },
+    });
+    expect(r).toMatchObject({ falhas: 1, eventosAnonimosOntem: LIMITE_EVENTOS_ANONIMOS + 1 });
+    await rodar();
+    expect(alertas()).toHaveLength(1);
+  });
 });

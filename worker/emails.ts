@@ -61,3 +61,13 @@ export function emailContaCancelada(nome: string, escritorio: string, data: stri
       `Para exportar os dados ou assinar de novo:\n${urlAssinatura}${assinatura}`,
   };
 }
+
+/** T-1: volume de telemetria do dia acima do limite (aos administradores do sistema; só contagens). */
+export function emailVolumeTelemetria(data: string, anonimos: number, total: number) {
+  return {
+    assunto: `Telemetria acima do esperado em ${data}`,
+    texto:
+      `A rotina diária contou ${total} eventos de produto em ${data}, ${anonimos} deles de visitantes sem conta (POST /api/eventos).\n\n` +
+      `Conferir a regra de rate limit "eventos-anonimos" da Cloudflare e o log "telemetria_volume_alto" no Workers Logs.${assinatura}`,
+  };
+}

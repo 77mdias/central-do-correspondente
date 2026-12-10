@@ -5,7 +5,7 @@ import { PLANOS } from "../../src/regras/planos";
 import type { Asaas } from "../asaas";
 import { aplicarSituacao, Divergencia, emSistema, lerAsaas, travarConta } from "../assinatura";
 import type { EnviarEmail } from "../email";
-import { emailAvisoExclusao, emailContaCancelada } from "../emails";
+import { emailAvisoExclusao, emailContaCancelada, emailVolumeTelemetria } from "../emails";
 import { registrarErro } from "../log";
 import type { S3 } from "../s3";
 
@@ -15,6 +15,9 @@ import type { S3 } from "../s3";
 /** Exclusões por execução, para caber no tempo do cron. */
 export const MAX_EXCLUSOES = 20;
 const DIAS_AVISO_EXCLUSAO = 7;
+/** Eventos de produto num dia acima disto disparam o alerta (T-1); o esperado são dezenas por escritório. */
+export const LIMITE_EVENTOS_ANONIMOS = 5_000;
+export const LIMITE_EVENTOS_TOTAL = 50_000;
 
 export type ResultadoAssinaturas = {
   reconciliadas: number;
@@ -25,6 +28,8 @@ export type ResultadoAssinaturas = {
   excluidas: number;
   falhas: number;
   apagadosAntigos: number;
+  eventosOntem: number;
+  eventosAnonimosOntem: number;
 };
 
 type Deps = { pool: Pool; asaas: Asaas; s3: S3; enviar: EnviarEmail; appUrl: string };
@@ -41,7 +46,7 @@ async function gestor(db: Pick<Pool, "query">, conta: string) {
 }
 
 export async function rotinaAssinaturas({ pool, asaas, s3, enviar, appUrl }: Deps): Promise<ResultadoAssinaturas> {
-  const r: ResultadoAssinaturas = { reconciliadas: 0, mudancas: 0, convertidas: 0, estornos: 0, avisos: 0, excluidas: 0, falhas: 0, apagadosAntigos: 0 };
+  const r: ResultadoAssinaturas = { reconciliadas: 0, mudancas: 0, convertidas: 0, estornos: 0, avisos: 0, excluidas: 0, falhas: 0, apagadosAntigos: 0, eventosOntem: 0, eventosAnonimosOntem: 0 };
   const urlAssinatura = (conta: string) => `${appUrl}/e/${conta}/assinatura`;
   const falhou = (onde: string, e: unknown, conta?: string) => {
     r.falhas++;
@@ -168,7 +173,33 @@ export async function rotinaAssinaturas({ pool, asaas, s3, enviar, appUrl }: Dep
     }
   }
 
-  // 6. Retenção: eventos do Asaas e registros de contas excluídas com mais de 5 anos (G-06), eventos de produto com
+  // 6. Volume da telemetria no dia anterior (T-1; POST /api/eventos é anônima). Acima do limite: log e um e-mail por dia
+  // aos administradores. A marca do dia só fica gravada se o envio sair; senão a próxima execução tenta de novo.
+  try {
+    const v = (
+      await pool.query<{ dia: string; anonimos: number; total: number }>(
+        `select (hoje_br() - 1)::text as dia, count(*) filter (where conta_id is null)::int as anonimos, count(*)::int as total
+           from eventos_produto
+          where criado_em >= (hoje_br() - 1)::timestamp at time zone 'America/Sao_Paulo'
+            and criado_em < hoje_br()::timestamp at time zone 'America/Sao_Paulo'`,
+      )
+    ).rows[0]!;
+    r.eventosOntem = v.total;
+    r.eventosAnonimosOntem = v.anonimos;
+    if (v.anonimos > LIMITE_EVENTOS_ANONIMOS || v.total > LIMITE_EVENTOS_TOTAL) {
+      console.log({ onde: "rotina", evento: "telemetria_volume_alto", anonimos: v.anonimos, total: v.total });
+      await emSistema(pool, async (db) => {
+        const marca = await db.query("insert into alertas_sistema (alerta, dia) values ('telemetria_volume_alto', $1) on conflict do nothing", [v.dia]);
+        if (!marca.rowCount) return;
+        const admins = await db.query<{ email: string }>(`select email from "user" where "adminSistema" order by email`);
+        for (const a of admins.rows) await enviar({ para: a.email, ...emailVolumeTelemetria(dataBr(v.dia), v.anonimos, v.total) });
+      });
+    }
+  } catch (e) {
+    falhou("alerta de volume da telemetria", e);
+  }
+
+  // 7. Retenção: eventos do Asaas e registros de contas excluídas com mais de 5 anos (G-06), eventos de produto com
   // mais de 13 meses (M-9); limites de tentativa velhos
   const antigos = await Promise.all([
     pool.query("delete from eventos_asaas where recebido_em < now() - interval '5 years'"),
