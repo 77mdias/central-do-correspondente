@@ -166,6 +166,25 @@ describe("aviso de 7 dias e exclusão", () => {
     expect((await rodar()).excluidas).toBe(1);
   });
 
+  test("assinou de novo entre a seleção e a trava: reconfere aviso e data e não toca no Storage", async () => {
+    await poolOwner.query(
+      "update contas set status_assinatura = 'cancelada', acesso_ate = hoje_br() - 91, exclusao_aviso_em = hoje_br() - 7 where id = $1",
+      [s.contaA],
+    );
+    // a seleção das contas a excluir já passou quando o "Assinar de novo" grava (status segue cancelada até pagar)
+    const query = async (sql: string, params?: unknown[]) => {
+      const r = await poolSystem.query(sql, params);
+      if (sql.includes("exclusao_em(id) < hoje_br() order by id"))
+        await poolOwner.query("select aplicar_assinatura_asaas($1, 'cus_novo', 'sub_novo')", [s.contaA]);
+      return r;
+    };
+    const pool = new Proxy(poolSystem, { get: (p, k) => (k === "query" ? query : Reflect.get(p, k, p)) });
+    const r = await rotinaAssinaturas({ pool, asaas: criarAsaas(TEST_ENV, falso.fetch), s3, enviar: async () => {}, appUrl: TEST_ENV.APP_URL });
+    expect(r.excluidas).toBe(0);
+    expect(apagados).toEqual([]);
+    expect((await poolOwner.query("select 1 from arquivos where conta_id = $1 and apagado_em is null", [s.contaA])).rowCount).toBeGreaterThan(0);
+  });
+
   test("sem aviso há 7 dias, não exclui", async () => {
     await poolOwner.query(
       "update contas set status_assinatura = 'cancelada', acesso_ate = hoje_br() - 100, exclusao_aviso_em = hoje_br() - 3 where id = $1",

@@ -142,8 +142,14 @@ export async function rotinaAssinaturas({ pool, asaas, s3, enviar, appUrl }: Dep
     let passo = "storage";
     try {
       const ok = await emSistema(pool, async (db) => {
-        const k = (await travarConta(db, id))!; // trava e confere de novo (corrida com um "Assinar de novo")
-        if (k.status !== "cancelada") return false;
+        const k = (await travarConta(db, id))!;
+        // sob a trava, a regra inteira de novo antes do Storage (corrida com um "Assinar de novo", que limpa o aviso)
+        const regra = await db.query<{ ok: boolean }>(
+          `select coalesce(status_assinatura = 'cancelada' and exclusao_aviso_em <= hoje_br() - $2::int
+                           and exclusao_em(id) < hoje_br(), false) as ok from contas where id = $1`,
+          [id, DIAS_AVISO_EXCLUSAO],
+        );
+        if (!regra.rows[0]!.ok) return false;
         const arquivos = await db.query<{ id: string; caminho: string }>("select id, caminho from arquivos where conta_id = $1 and apagado_em is null", [id]);
         for (const a of arquivos.rows) {
           await s3.apagar(a.caminho);
