@@ -1,4 +1,6 @@
 import { betterAuth } from "better-auth";
+import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { twoFactor } from "better-auth/plugins";
 import { logAuth } from "./log";
 import type { Pool } from "pg";
 import type { Email } from "./email";
@@ -11,6 +13,8 @@ import type { Env } from "./env";
  */
 export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, system: Pool, enviar: (e: Email) => void) {
   const app = env.APP_URL.replace(/\/$/, "");
+  // confirmação do cadastro do segundo fator em andamento (verify-totp com sessão e sem segundo fator), por pedido
+  const cadastros = new WeakMap<object, string>();
   return betterAuth({
     baseURL: app,
     secret: env.BETTER_AUTH_SECRET,
@@ -52,6 +56,26 @@ export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, syst
         enviar({ para: user.email, ...emailVerificacao(link.toString(), user.name) });
       },
     },
+    // segundo fator (M-8, só administrador do sistema): TOTP; segredo e códigos de recuperação cifrados no banco
+    plugins: [twoFactor({ issuer: "Central do Correspondente", backupCodeOptions: { storeBackupCodes: "encrypted" } })],
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (!ctx.path.startsWith("/two-factor/verify-")) return;
+        if (ctx.path === "/two-factor/verify-totp") {
+          const s = await getSessionFromCtx(ctx);
+          if (s && !s.user.twoFactorEnabled) cadastros.set(ctx.context, s.user.id);
+        }
+        // sem "confiar neste aparelho" para administrador, seja qual for o corpo (o plugin aceita trustDevice: true)
+        return { context: { body: { ...ctx.body, trustDevice: false } } };
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        // cadastro confirmado: a sessão nova fica e as outras caem (inclusive as abertas antes do segundo fator)
+        const id = cadastros.get(ctx.context);
+        const nova = ctx.context.newSession;
+        if (!id || nova?.user.id !== id) return;
+        await system.query(`delete from "session" where "userId" = $1 and token <> $2`, [id, nova.session.token]);
+      }),
+    },
     rateLimit: {
       enabled: true,
       storage: "database",
@@ -65,6 +89,9 @@ export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, syst
         "/sign-in/email": { window: 60, max: 5 },
         "/request-password-reset": { window: 3600, max: 3 },
         "/send-verification-email": { window: 3600, max: 3 },
+        // código do segundo fator: 5 tentativas a cada 5 minutos, depois 429
+        "/two-factor/verify-totp": { window: 300, max: 5 },
+        "/two-factor/verify-backup-code": { window: 300, max: 5 },
       },
     },
   });
