@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { Link, Navigate } from "react-router";
-import { z } from "zod";
+import type { z } from "zod";
 import { api, ErroApi } from "@/api";
 import { Carregando, OssosLista } from "@/componentes/Esqueleto";
 import { Aviso, Botao, classeBotao, Dialogo, ErroTela, EstadoVazio, Marca, Rotulo, Selo } from "@/componentes/ui";
@@ -12,12 +12,7 @@ import { type Plano, PLANOS } from "@/regras/planos";
 import type { StatusAssinatura } from "@/tipos-api";
 import { TermosAtualizados } from "./TermosAtualizados";
 
-/**
- * `contagemCortesia` chega com o PR 3 (ARQUITETURA §7.4); até lá é opcional aqui e a contagem do botão some.
- * Sem o `extend`, o `parse` do esquema atual descartaria o campo.
- */
-const esquemaLista = esquemaContasSistema.extend({ contagemCortesia: z.int().min(0).optional() });
-type ContaSistema = z.infer<typeof esquemaLista>["contas"][number];
+type ContaSistema = z.infer<typeof esquemaContasSistema>["contas"][number];
 
 /**
  * Rotas `/sistema/*` (RF-68, DESIGN_SPEC §5.4). Quem não é `adminSistema`, com ou sem sessão, volta para `/` como numa
@@ -100,7 +95,7 @@ export function PainelSistema() {
       if (status) p.set("status", status);
       if (cortesia) p.set("cortesia", "true");
       const qs = p.toString();
-      return esquemaLista.parse(await api<unknown>(`/api/sistema/contas${qs ? `?${qs}` : ""}`));
+      return esquemaContasSistema.parse(await api<unknown>(`/api/sistema/contas${qs ? `?${qs}` : ""}`));
     },
     placeholderData: keepPreviousData,
   });

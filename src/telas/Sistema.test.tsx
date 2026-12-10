@@ -48,7 +48,7 @@ const CONTAGEM = { pendente: 2, ativa: 2, em_atraso: 1, suspensa: 1, cancelada: 
 let chamadas: { metodo: string; caminho: string; corpo: unknown }[];
 let rotas: Record<string, () => Promise<Response>>;
 const json = (dados: unknown, status = 200) => async () => new Response(JSON.stringify(dados), { status });
-const lista = (contas = CONTAS, contagem = CONTAGEM) => json({ contas, contagem });
+const lista = (contas = CONTAS, contagem = CONTAGEM, contagemCortesia = 1) => json({ contas, contagem, contagemCortesia });
 
 beforeEach(() => {
   chamadas = [];
@@ -161,9 +161,8 @@ describe("lista", () => {
 
   test("cortesia: botão à parte, com a contagem da API, combinado com a busca e o status", async () => {
     const silva = CONTAS.filter((c) => c.nomeEscritorio === "Silva Correspondente");
-    rotas["GET /api/sistema/contas"] = json({ contas: CONTAS, contagem: CONTAGEM, contagemCortesia: 1 });
-    rotas["GET /api/sistema/contas?busca=silva&cortesia=true"] = json({ contas: silva, contagem: CONTAGEM, contagemCortesia: 1 });
-    rotas["GET /api/sistema/contas?busca=silva&status=pendente&cortesia=true"] = json({ contas: silva, contagem: CONTAGEM, contagemCortesia: 1 });
+        rotas["GET /api/sistema/contas?busca=silva&cortesia=true"] = lista(silva);
+    rotas["GET /api/sistema/contas?busca=silva&status=pendente&cortesia=true"] = lista(silva);
     const u = montar(painel);
     await tabela();
     const botao = screen.getByRole("button", { name: /^Cortesia/, pressed: false });
@@ -179,20 +178,14 @@ describe("lista", () => {
     expect(botao.getAttribute("aria-pressed")).toBe("true");
   });
 
-  test("cortesia sem contagemCortesia na resposta: o botão fica, sem número", async () => {
-    montar(painel);
-    await tabela();
-    expect(screen.getByRole("button", { name: "Cortesia", pressed: false }).textContent).toBe("Cortesia");
-  });
-
   test("vazio da cortesia: 'Ver todos' tira o filtro", async () => {
     rotas["GET /api/sistema/contas?cortesia=true"] = lista([]);
     const u = montar(painel);
     await tabela();
-    await u.click(screen.getByRole("button", { name: "Cortesia", pressed: false }));
+    await u.click(screen.getByRole("button", { name: /^Cortesia ?\d*$/, pressed: false }));
     expect(await screen.findByText("Nenhum escritório em cortesia.")).toBeTruthy();
     await u.click(screen.getByRole("button", { name: "Ver todos" }));
-    expect(screen.getByRole("button", { name: "Cortesia" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: /^Cortesia ?\d*$/ }).getAttribute("aria-pressed")).toBe("false");
     expect(await screen.findByRole("table")).toBeTruthy();
   });
 
@@ -216,7 +209,7 @@ describe("lista", () => {
   });
 
   test("vazio total", async () => {
-    rotas["GET /api/sistema/contas"] = lista([], { pendente: 0, ativa: 0, em_atraso: 0, suspensa: 0, cancelada: 0 });
+    rotas["GET /api/sistema/contas"] = lista([], { pendente: 0, ativa: 0, em_atraso: 0, suspensa: 0, cancelada: 0 }, 0);
     montar(painel);
     expect(await screen.findByText("Nenhum escritório cadastrado ainda.")).toBeTruthy();
   });
