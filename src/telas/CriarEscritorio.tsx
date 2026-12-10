@@ -11,6 +11,7 @@ import { chaves, useEu } from "@/consultas";
 import { formatarReais } from "@/regras/dinheiro";
 import { esquemaCadastro, esquemaEscritorio } from "@/regras/esquemas";
 import { type Plano, PLANOS } from "@/regras/planos";
+import { descarregar, descartarSessaoAnonima, errosRegistrados, sessaoAnonimaId } from "@/telemetria";
 
 const ROTULOS: Record<string, string> = { documento: "Confira o CPF ou CNPJ", senha: "Confira a senha", email: "Confira o e-mail" };
 
@@ -35,17 +36,17 @@ export function CriarEscritorio() {
     const dados = { ...Object.fromEntries(f), plano, aceitouTermos: f.get("aceitouTermos") === "on" };
     const v = (logado ? esquemaEscritorio : esquemaCadastro).safeParse(dados);
     setErroGeral("");
-    // telemetria: T-03 (erro de validação no cadastro: só o nome do campo, nunca o valor)
     if (!v.success) {
-      setErros({ ...errosPorCampo(v.error), ...(plano ? {} : { plano: "Escolha um plano" }) });
+      setErros(errosRegistrados({ ...errosPorCampo(v.error), ...(plano ? {} : { plano: "Escolha um plano" }) }));
       if (!plano) setTrocandoPlano(true);
       return;
     }
     setErros({});
     setEnviando(true);
     try {
-      const r = await api<{ ok?: true; contaId?: string }>("/api/cadastro", { body: dados });
-      // telemetria: T-02 (cadastro enviado com sucesso: plano)
+      descarregar(); // os eventos do visitante saem antes da sessão nascer: depois dela, /api/eventos responde 409
+      const r = await api<{ ok?: true; contaId?: string }>("/api/cadastro", { body: { ...dados, sessaoAnonimaId: sessaoAnonimaId() } });
+      descartarSessaoAnonima();
       if (r.contaId) {
         await consultas.invalidateQueries({ queryKey: chaves.eu });
         navegar(`/e/${r.contaId}/assinatura`); // conta nova é pendente: vai para o pagamento
@@ -53,7 +54,7 @@ export function CriarEscritorio() {
         navegar(`/confirme-o-email?email=${encodeURIComponent(String(f.get("email") ?? ""))}`);
       }
     } catch (e) {
-      if (e instanceof ErroApi && e.campos.length) setErros(Object.fromEntries(e.campos.map((c) => [c, ROTULOS[c] ?? "Confira este campo"])));
+      if (e instanceof ErroApi && e.campos.length) setErros(errosRegistrados(Object.fromEntries(e.campos.map((c) => [c, ROTULOS[c] ?? "Confira este campo"]))));
       setErroGeral(e instanceof ErroApi ? mensagemDeErro(e) : "Não conseguimos criar a conta agora. Confira a internet e tente de novo.");
     } finally {
       setEnviando(false);

@@ -20,6 +20,7 @@ import {
 } from "@/regras/esquemas";
 import { FORNECEDOR } from "@/regras/fornecedor";
 import { type Plano, PLANOS } from "@/regras/planos";
+import { registrar } from "@/telemetria";
 import type { Eu } from "@/tipos-api";
 import { corpoCancelar, type EstadoTela, estadoDaTela, MOTIVOS, perdasDoSimples } from "./assinatura-regras";
 
@@ -75,7 +76,7 @@ export function ConteudoAssinatura({ escritorio }: { escritorio: EscritorioConta
   const [dialogo, setDialogo] = useState<Dialogos>(null);
   const atualizar = () =>
     Promise.all([consultas.invalidateQueries({ queryKey: chaveAssinatura(contaId) }), consultas.invalidateQueries({ queryKey: chaves.eu })]);
-  // telemetria: T-10 (abriu a tela Assinatura, status no momento)
+  useEffect(() => registrar("assinatura_tela_aberta", {}, contaId), [contaId]);
 
   const cabecalho = (
     <div className="flex flex-col gap-4">
@@ -137,7 +138,6 @@ export function ConteudoAssinatura({ escritorio }: { escritorio: EscritorioConta
               </span>,
             )
           }
-          // telemetria: T-07 (viu "assinatura ativa" pela primeira vez, tempo desde o cadastro)
           aoTrocarPlano={() => void atualizar()}
         />
       ) : (
@@ -279,7 +279,7 @@ function PassoPagamento({
   const [url, setUrl] = useState(a.ultimaFatura?.url);
   const [esperando, setEsperando] = useState(false);
   const [semConfirmacao, setSemConfirmacao] = useState("");
-  // telemetria: T-04 (chegou ao passo de pagamento)
+  useEffect(() => registrar("pagamento_passo_exibido", { plano: a.plano }, contaId), []); // eslint-disable-line react-hooks/exhaustive-deps -- uma vez por passo aberto
 
   // depois de abrir a fatura, lê o status no nosso servidor a cada 10 s; o TanStack para com a aba escondida
   const eu = useQuery({ queryKey: chaves.eu, queryFn: () => api<Eu>("/api/eu"), refetchInterval: esperando ? 10_000 : false });
@@ -291,12 +291,11 @@ function PassoPagamento({
   const pagar = useMutation({
     mutationFn: () => chamarAssinatura(esquemaFaturaUrl, `/api/contas/${contaId}/assinatura`, { method: "POST" }),
     onSuccess: (r) => setUrl(r.faturaUrl),
-    // telemetria: T-13 (erro do Asaas ao gerar a fatura)
   });
   const conferir = useMutation({
     mutationFn: () => chamarAssinatura(esquemaStatusAssinatura, `/api/contas/${contaId}/assinatura/conferir`, { method: "POST" }),
-    // telemetria: T-06 (tocou "Já paguei": confirmado ou não)
     onSuccess: (r) => {
+      registrar("ja_paguei_clicado", { resultado: r.status === "pendente" ? "pendente" : "confirmado" }, contaId);
       if (r.status === "pendente")
         setSemConfirmacao(
           "Ainda não recebemos a confirmação. Se pagou por boleto, pode levar até 3 dias úteis. Se pagou por Pix ou cartão, espere alguns minutos e confira de novo.",
@@ -341,8 +340,14 @@ function PassoPagamento({
           )}
           <div className="flex flex-col gap-2 sm:flex-row">
             {url ? (
-              // telemetria: T-05 (abriu a fatura do Asaas)
-              <LinkAsaas url={url} aoAbrir={() => setEsperando(true)}>
+              <LinkAsaas
+                url={url}
+                aoAbrir={() => {
+                  setEsperando(true);
+                  // já pagou antes: é a volta depois de um cancelamento
+                  registrar("fatura_aberta", { motivo: a.primeiroPagamentoEm ? "reativacao" : "primeira" }, contaId);
+                }}
+              >
                 Pagar {valor}
               </LinkAsaas>
             ) : (
@@ -431,7 +436,11 @@ function CartaoPlano({
       {situacao[estado] && <p className="text-sm text-texto">{situacao[estado]}</p>}
 
       <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap">
-        {(estado === "em_atraso" || estado === "suspensa") && a.ultimaFatura && <LinkAsaas url={a.ultimaFatura.url}>Pagar fatura</LinkAsaas>}
+        {(estado === "em_atraso" || estado === "suspensa") && a.ultimaFatura && (
+          <LinkAsaas url={a.ultimaFatura.url} aoAbrir={() => registrar("fatura_aberta", { motivo: "atraso" }, escritorio.contaId)}>
+            Pagar fatura
+          </LinkAsaas>
+        )}
         {reembolso && estado === "desistencia" && (
           <LinkAsaas url={reembolso} variante="secundario">
             Informar a conta da devolução
@@ -499,7 +508,6 @@ export function DialogoTrocarPlano({
   const alvo = outro(a.plano);
   const trocar = useMutation({
     mutationFn: () => chamarAssinatura(esquemaPlanoTrocado, `/api/contas/${contaId}/assinatura/plano`, { body: { plano: alvo } }),
-    // telemetria: T-08 (de → para, quantos acessos caíram: `desativados`)
     onSuccess: (r) => aoConcluir(r.plano),
   });
   const fechar = () => {
@@ -577,7 +585,6 @@ export function DialogoCancelar({
   const [motivo, setMotivo] = useState<string | null>(null); // null: nada marcado (a pergunta é opcional)
   const cancelar = useMutation({
     mutationFn: () => chamarAssinatura(esquemaCancelado, `/api/contas/${contaId}/assinatura/cancelar`, { body: corpoCancelar(motivo ?? "") }),
-    // telemetria: T-22 (confirmou o cancelamento: motivo, se informado; dias desde a assinatura)
     onSuccess: (r) => aoConcluir(r.acessoAte),
   });
   const fechar = () => {
@@ -586,7 +593,9 @@ export function DialogoCancelar({
     aoFechar();
   };
   const fim = a.proximoVencimento ? dataBr(somarDias(a.proximoVencimento, -1)) : null;
-  // telemetria: T-21 (abriu o diálogo de cancelar)
+  useEffect(() => {
+    if (aberto) registrar("cancelar_dialogo_aberto", {}, contaId);
+  }, [aberto, contaId]);
   return (
     <Dialogo
       aberto={aberto}
@@ -652,7 +661,6 @@ export function DialogoDesistir({
 }) {
   const desistir = useMutation({
     mutationFn: () => chamarAssinatura(esquemaDesistencia, `/api/contas/${contaId}/assinatura/desistir`, { method: "POST" }),
-    // telemetria: T-23 (pediu a desistência: dias desde o 1º pagamento)
     onSuccess: aoConcluir,
   });
   const fechar = () => {
