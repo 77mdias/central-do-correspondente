@@ -1,45 +1,51 @@
-import { esquemaEventosAnonimos, esquemaEventosConta, propsServidor } from "./telemetria";
+import { esquemaEventosAnonimos, esquemaEventosConta, eventoAnonimo, eventoDaConta, propsServidor, separarEventos } from "./telemetria";
 
 const ev = (nome: string, props: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => ({ nome, origem: "web", props, ...extra });
-const conta = (...eventos: unknown[]) => esquemaEventosConta.safeParse({ eventos });
+const valido = (e: unknown) => eventoDaConta.safeParse(e).success;
 const SESSAO = "0b6b6f7e-8f0e-4c55-9a8e-6d1e2f3a4b5c";
 
 test("evento de tela do catálogo, com as props dele, passa", () => {
-  expect(conta(ev("faixa_conta_exibida", { tela: "cobrar_hoje" }), ev("assinatura_tela_aberta"), ev("relatorio_exportado", { formato: "pdf", periodo_dias: 30 })).success).toBe(true);
-  expect(conta(ev("cancelar_dialogo_aberto", {}, { origem: "pwa" })).success).toBe(true);
+  for (const e of [ev("faixa_conta_exibida", { tela: "cobrar_hoje" }), ev("assinatura_tela_aberta"), ev("relatorio_exportado", { formato: "pdf", periodo_dias: 30 })]) {
+    expect(valido(e)).toBe(true);
+  }
+  expect(valido(ev("cancelar_dialogo_aberto", {}, { origem: "pwa" }))).toBe(true);
 });
 
 test("recusa nome fora do catálogo e evento de servidor vindo do navegador", () => {
-  expect(conta(ev("qualquer_coisa")).success).toBe(false);
-  expect(conta(ev("assinatura_ativada", { plano: "simples", forma: "pix", segundos_desde_cadastro: 1, ativada_sem_dev: true })).success).toBe(false);
+  expect(valido(ev("qualquer_coisa"))).toBe(false);
+  expect(valido(ev("assinatura_ativada", { plano: "simples", forma: "pix", segundos_desde_cadastro: 1, ativada_sem_dev: true }))).toBe(false);
 });
 
-test("Zod estrito: chave a mais no evento ou nas props recusa", () => {
-  expect(conta(ev("assinatura_tela_aberta", { email: "a@b.com" })).success).toBe(false);
-  expect(conta(ev("fatura_aberta", { motivo: "primeira", valor: 99 })).success).toBe(false);
-  expect(conta(ev("assinatura_tela_aberta", {}, { conta_id: SESSAO })).success).toBe(false);
+test("Zod estrito: chave a mais no evento, nas props ou no envelope recusa", () => {
+  expect(valido(ev("assinatura_tela_aberta", { email: "a@b.com" }))).toBe(false);
+  expect(valido(ev("fatura_aberta", { motivo: "primeira", valor: 99 }))).toBe(false);
+  expect(valido(ev("assinatura_tela_aberta", {}, { conta_id: SESSAO }))).toBe(false);
+  expect(valido({ nome: "assinatura_tela_aberta", props: {} })).toBe(false); // origem obrigatória
   expect(esquemaEventosConta.safeParse({ eventos: [ev("assinatura_tela_aberta")], perfil: "gestor" }).success).toBe(false);
 });
 
 test("sem texto livre: tela não aceita dígitos, @ nem espaço; campo do cadastro é só o nome do campo", () => {
-  for (const tela of ["123.456.789-09", "a@b.com", "cobrar hoje", "x".repeat(41)]) expect(conta(ev("faixa_conta_exibida", { tela })).success).toBe(false);
-  expect(esquemaEventosAnonimos.safeParse({ sessaoAnonimaId: SESSAO, eventos: [ev("cadastro_erro_validacao", { campo: "documento" })] }).success).toBe(true);
-  expect(esquemaEventosAnonimos.safeParse({ sessaoAnonimaId: SESSAO, eventos: [ev("cadastro_erro_validacao", { campo: "123.456.789-09" })] }).success).toBe(false);
+  for (const tela of ["123.456.789-09", "a@b.com", "cobrar hoje", "x".repeat(41)]) expect(valido(ev("faixa_conta_exibida", { tela }))).toBe(false);
+  expect(eventoAnonimo.safeParse(ev("cadastro_erro_validacao", { campo: "documento" })).success).toBe(true);
+  expect(eventoAnonimo.safeParse(ev("cadastro_erro_validacao", { campo: "123.456.789-09" })).success).toBe(false);
 });
 
-test("lote de 1 a 20 eventos; origem obrigatória", () => {
-  expect(conta().success).toBe(false);
-  expect(conta(...Array.from({ length: 20 }, () => ev("assinatura_tela_aberta"))).success).toBe(true);
-  expect(conta(...Array.from({ length: 21 }, () => ev("assinatura_tela_aberta"))).success).toBe(false);
-  expect(conta({ nome: "assinatura_tela_aberta", props: {} }).success).toBe(false);
+test("envelope: lote de 1 a 20 itens; acima disso o lote inteiro é recusado", () => {
+  const lote = (n: number) => esquemaEventosConta.safeParse({ eventos: Array.from({ length: n }, () => ev("assinatura_tela_aberta")) }).success;
+  expect([lote(0), lote(1), lote(20), lote(21)]).toEqual([false, true, true, false]);
+});
+
+test("separarEventos: grava os válidos e conta os descartados", () => {
+  const r = separarEventos([ev("assinatura_tela_aberta"), ev("qualquer_coisa"), ev("fatura_aberta", { motivo: "x" }), "lixo", ev("push_resposta", { resultado: "ativado" })], eventoDaConta);
+  expect(r.validos.map((e) => e.nome)).toEqual(["assinatura_tela_aberta", "push_resposta"]);
+  expect(r.descartados).toBe(3);
 });
 
 test("anônimo: só os eventos do visitante e sempre com sessaoAnonimaId", () => {
-  const anon = (eventos: unknown[], extra = {}) => esquemaEventosAnonimos.safeParse({ sessaoAnonimaId: SESSAO, eventos, ...extra }).success;
-  expect(anon([ev("venda_assinar_clicado", { plano: "com_corretores" })])).toBe(true);
-  expect(anon([ev("assinatura_tela_aberta")])).toBe(false);
-  expect(esquemaEventosAnonimos.safeParse({ eventos: [ev("venda_assinar_clicado", { plano: "simples" })] }).success).toBe(false);
-  expect(esquemaEventosAnonimos.safeParse({ sessaoAnonimaId: "abc", eventos: [ev("venda_assinar_clicado", { plano: "simples" })] }).success).toBe(false);
+  expect(eventoAnonimo.safeParse(ev("venda_assinar_clicado", { plano: "com_corretores" })).success).toBe(true);
+  expect(eventoAnonimo.safeParse(ev("assinatura_tela_aberta")).success).toBe(false);
+  const env = (x: Record<string, unknown>) => esquemaEventosAnonimos.safeParse({ eventos: [ev("venda_assinar_clicado", { plano: "simples" })], ...x }).success;
+  expect([env({ sessaoAnonimaId: SESSAO }), env({}), env({ sessaoAnonimaId: "abc" })]).toEqual([true, false, false]);
   // sessaoAnonimaId só na rota anônima
   expect(esquemaEventosConta.safeParse({ sessaoAnonimaId: SESSAO, eventos: [ev("assinatura_tela_aberta")] }).success).toBe(false);
 });

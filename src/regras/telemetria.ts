@@ -80,13 +80,27 @@ const eventoNavegador = (nomes: readonly EventoNavegador[]) =>
       else if (new TextEncoder().encode(JSON.stringify(r.data)).length > MAX_PROPS_BYTES) ctx.addIssue({ code: "custom", path: ["props"], message: "props acima de 1 KB" });
     });
 
-const lote = (nomes: readonly EventoNavegador[]) => z.array(eventoNavegador(nomes)).min(1).max(MAX_EVENTOS_LOTE);
+/** Lote de 1 a 20 itens; cada um é conferido à parte (`separarEventos`): o inválido é descartado, os outros gravados. */
+const lote = z.array(z.unknown()).min(1).max(MAX_EVENTOS_LOTE);
 
 /** `POST /api/contas/:contaId/eventos` (membro ativo da conta). */
-export const esquemaEventosConta = z.object({ eventos: lote(Object.keys(EVENTOS_NAVEGADOR) as EventoNavegador[]) }).strict();
+export const esquemaEventosConta = z.object({ eventos: lote }).strict();
+export const eventoDaConta = eventoNavegador(Object.keys(EVENTOS_NAVEGADOR) as EventoNavegador[]);
 
 /** `POST /api/eventos` (visitante sem sessão): `sessaoAnonimaId` aleatório do `sessionStorage`, só antes do cadastro. */
-export const esquemaEventosAnonimos = z.object({ sessaoAnonimaId: z.uuid(), eventos: lote(EVENTOS_ANONIMOS) }).strict();
+export const esquemaEventosAnonimos = z.object({ sessaoAnonimaId: z.uuid(), eventos: lote }).strict();
+export const eventoAnonimo = eventoNavegador(EVENTOS_ANONIMOS);
+
+export type EventoValido = z.infer<typeof eventoDaConta>;
+
+/** Separa os eventos válidos (nome do catálogo e da rota, props do esquema dele) dos descartados. */
+export function separarEventos(eventos: unknown[], esquema: z.ZodType<EventoValido>): { validos: EventoValido[]; descartados: number } {
+  const validos = eventos.flatMap((e) => {
+    const r = esquema.safeParse(e);
+    return r.success ? [r.data] : [];
+  });
+  return { validos, descartados: eventos.length - validos.length };
+}
 
 /** Props de um evento de servidor, ou null se não batem com o catálogo (o Worker loga e não grava). */
 export function propsServidor<E extends EventoServidor>(nome: E, p: PropsServidor<E>): Record<string, unknown> | null {

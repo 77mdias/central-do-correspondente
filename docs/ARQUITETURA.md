@@ -143,15 +143,16 @@ Comportamento:
 - `POST /api/cadastro` aceita `sessaoAnonimaId` (uuid, opcional) para ligar o `cadastro_concluido` ao funil da página de venda; valor inválido é ignorado, nunca recusa o cadastro.
 - `POST /api/eventos` (visitante sem sessão; só `venda_assinar_clicado` e `cadastro_erro_validacao`): `{ sessaoAnonimaId: uuid, eventos: Evento[] }`. Grava `conta_id` nulo, `perfil` `visitante` e o `sessao_anonima_id` nas props. O id é aleatório, guardado no `sessionStorage` (nunca `localStorage` nem cookie) e descartado depois do cadastro.
 - `POST /api/contas/:contaId/eventos` (membro ativo, qualquer perfil; os outros nomes de `EVENTOS_NAVEGADOR`): `{ eventos: Evento[] }`, sem `sessaoAnonimaId`. Vale com a conta em modo leitura (fora da checagem `conta_somente_leitura`).
-- `Evento` = `{ nome, origem: "web" | "pwa", props }`, estrito: `props` só com as chaves do esquema daquele `nome` (`EVENTOS_NAVEGADOR`), até 1 KB; `tela` é `[a-z_]{1,40}`. Lote de 1 a 20 eventos e corpo até 8 KB. O horário é o do servidor. Um evento inválido recusa o lote inteiro.
+- `Evento` = `{ nome, origem: "web" | "pwa", props }`, estrito: `props` só com as chaves do esquema daquele `nome` (`EVENTOS_NAVEGADOR`), até 1 KB; `tela` é `[a-z_]{1,40}`. Lote de 1 a 20 eventos e corpo até 8 KB. O horário é o do servidor. Cada evento é conferido à parte: o que tem nome fora do catálogo ou da rota, chave a mais ou props inválidas é descartado e os outros são gravados (a resposta conta os dois). Envelope inválido (chave a mais, `sessaoAnonimaId` ausente ou inválido, lote vazio ou acima de 20) ou corpo acima de 8 KB recusam o lote inteiro.
+- Limite de taxa: 30 pedidos por minuto, contados no banco pelo Worker (`consumirLimite`, tabela `rateLimit`), por usuário com sessão ou por IP (`cf-connecting-ip`) do visitante. Ele substitui a regra da Cloudflare prevista na §10 da arquitetura da fase 4 (decisão do Arquiteto, 2026-12-10): não há binding nem regra no painel.
 
 | Status | Corpo | Quando |
 |---|---|---|
-| 204 | — | lote gravado |
-| 400 | `{ erro: "validacao", campos: ["eventos.0.props", …] }` | JSON quebrado (`campos: []`), nome fora do catálogo ou da rota, chave a mais, props inválidas, lote vazio ou acima de 20 |
+| 200 | `{ aceitos, descartados }` | lote conferido: `aceitos` gravados, `descartados` ignorados (pode ser `aceitos: 0`) |
+| 400 | `{ erro: "validacao", campos: ["sessaoAnonimaId", …] }` | JSON quebrado (`campos: []`) ou envelope inválido: chave a mais (pelo nome dela), `sessaoAnonimaId` ausente ou inválido, `eventos` vazio ou acima de 20 |
 | 401 | `{ erro: "nao_autenticado" }` | `…/contas/:contaId/eventos` sem sessão |
 | 404 | `{ erro: "nao_encontrado" }` | não é membro ativo da conta (ou id inválido) |
-| 409 | `{ erro: "sessao_ativa" }` | `POST /api/eventos` com sessão: depois do cadastro, os eventos vão pela rota da conta |
+| 409 | `{ erro: "sessao_ativa" }` | `POST /api/eventos` com sessão: o navegador descarta o lote e não tenta de novo (depois do cadastro, os eventos vão pela rota da conta) |
 | 413 | `{ erro: "corpo_grande" }` | corpo acima de 8 KB |
 | 429 | `{ erro: "muitas_tentativas" }` + `Retry-After` | mais de 30 pedidos por minuto, por usuário (com sessão) ou por IP (visitante) |
 

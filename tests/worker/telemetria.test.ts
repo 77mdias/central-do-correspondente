@@ -19,20 +19,43 @@ const eventos = async (where = "true", params: unknown[] = []) =>
 describe("POST /api/eventos (visitante sem sessão)", () => {
   test("grava sem conta, como visitante, com o sessao_anonima_id nas props", async () => {
     const r = await t.req("/api/eventos", { body: { sessaoAnonimaId: SESSAO, eventos: [ev("venda_assinar_clicado", { plano: "simples" }), ev("cadastro_erro_validacao", { campo: "documento" })] } });
-    expect(r.status).toBe(204);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ aceitos: 2, descartados: 0 });
     expect(await eventos()).toEqual([
       { nome: "venda_assinar_clicado", conta_id: null, perfil: "visitante", status_conta: null, origem: "web", props: { plano: "simples", sessao_anonima_id: SESSAO } },
       { nome: "cadastro_erro_validacao", conta_id: null, perfil: "visitante", status_conta: null, origem: "web", props: { campo: "documento", sessao_anonima_id: SESSAO } },
     ]);
   });
 
-  test("validação rigorosa: 400 com o caminho, nada gravado", async () => {
+  test("lote misto: descarta só os eventos inválidos e grava os outros", async () => {
+    const r = await t.req("/api/eventos", {
+      body: {
+        sessaoAnonimaId: SESSAO,
+        eventos: [
+          ev("assinatura_tela_aberta"), // fora da rota anônima
+          ev("assinatura_ativada", { plano: "simples" }), // de servidor
+          ev("nome_inventado"),
+          ev("venda_assinar_clicado", { plano: "simples", email: "a@b.com" }), // chave a mais nas props
+          ev("venda_assinar_clicado", { plano: "com_corretores" }),
+        ],
+      },
+    });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ aceitos: 1, descartados: 4 });
+    expect((await eventos()).map((e) => [e.nome, e.props.plano])).toEqual([["venda_assinar_clicado", "com_corretores"]]);
+    // todos inválidos: 200 sem gravar nada
+    const nenhum = await t.req("/api/eventos", { body: { sessaoAnonimaId: SESSAO, eventos: [ev("nome_inventado")] } });
+    expect(await nenhum.json()).toEqual({ aceitos: 0, descartados: 1 });
+    expect(await eventos()).toHaveLength(1);
+  });
+
+  test("envelope inválido recusa o lote inteiro: 400 com o caminho, nada gravado", async () => {
+    const vinte = Array.from({ length: 21 }, () => ev("venda_assinar_clicado", { plano: "simples" }));
     const casos: [unknown, string[]][] = [
-      [{ sessaoAnonimaId: SESSAO, eventos: [ev("assinatura_tela_aberta")] }, ["eventos.0.nome"]], // só eventos do visitante
-      [{ sessaoAnonimaId: SESSAO, eventos: [ev("assinatura_ativada", { plano: "simples" })] }, ["eventos.0.nome"]], // de servidor
-      [{ sessaoAnonimaId: SESSAO, eventos: [ev("venda_assinar_clicado", { plano: "simples", email: "a@b.com" })] }, ["eventos.0.props"]],
       [{ sessaoAnonimaId: SESSAO, contaId: SESSAO, eventos: [ev("venda_assinar_clicado", { plano: "simples" })] }, ["contaId"]],
       [{ eventos: [ev("venda_assinar_clicado", { plano: "simples" })] }, ["sessaoAnonimaId"]],
+      [{ sessaoAnonimaId: SESSAO, eventos: vinte }, ["eventos"]], // acima de 20
+      [{ sessaoAnonimaId: SESSAO, eventos: [] }, ["eventos"]],
     ];
     for (const [body, campos] of casos) {
       const r = await t.req("/api/eventos", { body });
@@ -48,6 +71,7 @@ describe("POST /api/eventos (visitante sem sessão)", () => {
     const r = await t.req("/api/eventos", { body: { sessaoAnonimaId: SESSAO, eventos: [ev("venda_assinar_clicado", { plano: "simples" })], x: "a".repeat(9000) } });
     expect(r.status).toBe(413);
     expect(await r.json()).toEqual({ erro: "corpo_grande" });
+    expect(await eventos()).toEqual([]); // o lote inteiro, inclusive o evento válido
   });
 
   test("com sessão: 409 sessao_ativa (depois do cadastro, só pela rota da conta)", async () => {
@@ -59,11 +83,11 @@ describe("POST /api/eventos (visitante sem sessão)", () => {
 
   test("limite por IP: 30 pedidos por minuto, depois 429 com Retry-After", async () => {
     const body = { sessaoAnonimaId: SESSAO, eventos: [ev("venda_assinar_clicado", { plano: "simples" })] };
-    for (let i = 0; i < 30; i++) expect((await t.req("/api/eventos", { body })).status).toBe(204);
+    for (let i = 0; i < 30; i++) expect((await t.req("/api/eventos", { body })).status).toBe(200);
     const r = await t.req("/api/eventos", { body });
     expect(r.status).toBe(429);
     expect(Number(r.headers.get("retry-after"))).toBeGreaterThan(0);
-    expect((await appDeTeste().req("/api/eventos", { body })).status).toBe(204); // outro IP segue livre
+    expect((await appDeTeste().req("/api/eventos", { body })).status).toBe(200); // outro IP segue livre
   });
 });
 
@@ -71,8 +95,10 @@ describe("POST /api/contas/:contaId/eventos (membro)", () => {
   test("conta e perfil da URL e da sessão; status da conta do banco; vale em modo leitura", async () => {
     const g = await gestorComEscritorio(t.req);
     await poolOwner.query("update contas set status_assinatura = 'suspensa', ativa_ate = null where id = $1", [g.contaId]);
-    const r = await t.req(`/api/contas/${g.contaId}/eventos`, { body: { eventos: [ev("faixa_conta_exibida", { tela: "inicio" }), { ...ev("cancelar_dialogo_aberto"), origem: "pwa" }] }, cookie: g.cookie });
-    expect(r.status).toBe(204);
+    const eventosLote = [ev("faixa_conta_exibida", { tela: "inicio" }), { ...ev("cancelar_dialogo_aberto"), origem: "pwa" }, ev("faixa_conta_exibida", { tela: "123" })];
+    const r = await t.req(`/api/contas/${g.contaId}/eventos`, { body: { eventos: eventosLote }, cookie: g.cookie });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ aceitos: 2, descartados: 1 });
     expect(await eventos("nome <> 'cadastro_concluido'")).toEqual([
       { nome: "faixa_conta_exibida", conta_id: g.contaId, perfil: "gestor", status_conta: "suspensa", origem: "web", props: { tela: "inicio" } },
       { nome: "cancelar_dialogo_aberto", conta_id: g.contaId, perfil: "gestor", status_conta: "suspensa", origem: "pwa", props: {} },
