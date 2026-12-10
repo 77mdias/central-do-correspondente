@@ -54,7 +54,7 @@
   width: clamp(17rem, 25vw, 22rem);
 }
 
-/* Visão do gestor: chão escuro (Dovetail) com a malha de 40 px, revelado de baixo para cima. */
+/* Visão do gestor: chão escuro com a malha de 40 px, revelado de baixo para cima. */
 .ex-escuro {
   position: absolute;
   inset: 0;
