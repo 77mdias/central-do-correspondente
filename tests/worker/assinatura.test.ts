@@ -2,7 +2,7 @@ import { fimPeriodoPago, somarMes } from "../../src/regras/assinatura";
 import { somarDias } from "../../src/regras/datas";
 import { linha, poolOwner } from "../db/ajudantes";
 import { TEST_ENV } from "../test-env";
-import { type AsaasFalso, asaasFalso } from "./asaas-falso";
+import { asaasFalso } from "./asaas-falso";
 import { escritorio, hojeBanco } from "./cenario";
 
 // Fase 4, PR 2: assinatura no Asaas (dublê), webhook com os requisitos do G-04, "Já paguei", D-30, cancelar,
