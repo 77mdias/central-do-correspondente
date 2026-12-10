@@ -1,10 +1,12 @@
 import { Hono } from "hono";
+import { criarAsaas } from "./asaas";
 import { criarAuth } from "./auth";
 import type { AppTipos } from "./contexto";
-import { abrirPools } from "./db";
+import { abrirPools, withUser } from "./db";
 import { registrarErro } from "./log";
 import { criarEnvio, type Email, type EnviarEmail } from "./email";
 import { rotasArquivos } from "./rotas/arquivos";
+import { rotasAssinatura } from "./rotas/assinatura";
 import { rotasCadastro } from "./rotas/cadastro";
 import { rotasClientes } from "./rotas/clientes";
 import { rotasConvites } from "./rotas/convites";
@@ -15,8 +17,15 @@ import { rotasImportacao } from "./rotas/importacao";
 import { rotasPortal } from "./rotas/portal";
 import { rotasTermos } from "./rotas/termos";
 import { rotasVgv } from "./rotas/vgv";
+import { rotasWebhookAsaas } from "./rotas/webhook-asaas";
+import { registrarEvento } from "./telemetria";
 
-export function criarApp(deps: { enviarEmail?: EnviarEmail } = {}) {
+/** Escritas em /api/contas/:contaId/* que valem com a conta em modo leitura (ARQUITETURA §6). */
+const LIVRES_DE_LEITURA = /^\/api\/contas\/[^/]+\/(assinatura(\/.*)?|membros\/[^/]+\/desativar|preferencias|exportacao|eventos)$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `fetchAsaas`: dublê da API do Asaas nos testes (nunca a API de verdade). */
+export function criarApp(deps: { enviarEmail?: EnviarEmail; fetchAsaas?: typeof fetch } = {}) {
   const app = new Hono<AppTipos>();
 
   // O public/_headers não vale para o que o Worker responde: o nosniff de /api/* sai daqui (inclusive 404 e erro).
@@ -37,6 +46,7 @@ export function criarApp(deps: { enviarEmail?: EnviarEmail } = {}) {
     c.set("pools", pools);
     c.set("enviar", enviar);
     c.set("auth", auth);
+    c.set("asaas", criarAsaas(c.env, deps.fetchAsaas));
     try {
       if (c.req.path.startsWith("/api/auth/")) {
         c.set("usuario", null);
@@ -48,6 +58,34 @@ export function criarApp(deps: { enviarEmail?: EnviarEmail } = {}) {
     } finally {
       c.executionCtx.waitUntil(pools.fechar());
     }
+  });
+
+  // Conta que não grava (pendente, suspensa, cancelada, cortesia vencida): 403 próprio antes da rota (A-10). Só para
+  // membro da conta (quem não é segue para a rota e recebe 404, sem saber o status). A RLS segue como segunda barreira.
+  app.on(["POST", "PUT", "PATCH", "DELETE"], "/api/contas/:contaId/*", async (c, next) => {
+    const conta = c.req.param("contaId");
+    const u = c.var.usuario;
+    if (!u || !UUID.test(conta) || LIVRES_DE_LEITURA.test(c.req.path)) return next();
+    const r = await withUser(c.var.pools.app, u.id, (db) =>
+      db.query<{ membro: boolean; ativa: boolean; status: string }>(
+        `select meu_perfil($1) is not null as membro, conta_ativa($1) as ativa, (select status_assinatura from contas where id = $1) as status`,
+        [conta],
+      ),
+    );
+    const { membro, ativa, status } = r.rows[0]!;
+    if (!membro) return next();
+    const rota = `${c.req.method} ${c.req.path.replace(/[0-9a-f-]{36}/gi, ":id")}`;
+    if (!ativa) {
+      registrarEvento("gravacao_recusada_leitura", conta, { rota });
+      return c.json({ erro: "conta_somente_leitura", status }, 403);
+    }
+    // KPI norte: primeira gravação do dia na conta (fuso de Brasília), sem consultar a telemetria a cada escrita
+    const dia = await c.var.pools.system.query(
+      "update contas set ultimo_dia_ativo = hoje_br() where id = $1 and ultimo_dia_ativo is distinct from hoje_br() returning id",
+      [conta],
+    );
+    if (dia.rowCount) registrarEvento("conta_dia_ativo", conta);
+    return next();
   });
 
   app.on(["GET", "POST"], "/api/auth/*", (c) => c.var.auth.handler(c.req.raw));
@@ -62,6 +100,8 @@ export function criarApp(deps: { enviarEmail?: EnviarEmail } = {}) {
   app.route("/api", rotasImportacao);
   app.route("/api", rotasPortal);
   app.route("/api", rotasTermos);
+  app.route("/api", rotasAssinatura);
+  app.route("/api", rotasWebhookAsaas);
 
   app.onError((err, c) => {
     // a rota é o padrão ("/api/contas/:contaId/..."), não o endereço: o do convite leva o token

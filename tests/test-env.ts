@@ -22,8 +22,10 @@ export const TEST_ENV = {
   S3_BUCKET: "documentos",
   S3_ACCESS_KEY_ID: "teste",
   S3_SECRET_ACCESS_KEY: "teste-segredo",
-  // testes não chamam o Asaas nem mandam push de verdade
+  // testes não chamam o Asaas nem mandam push de verdade: a API é um dublê (tests/worker/asaas-falso.ts)
   ASAAS_API_URL: "https://api-sandbox.asaas.com/v3",
+  ASAAS_API_KEY: "chave-sandbox-de-teste",
+  ASAAS_WEBHOOK_TOKEN: "token-do-webhook-de-teste-com-mais-de-32-caracteres",
   VAPID_PUBLIC_KEY: "",
   VAPID_SUBJECT: "mailto:nao-responda@localhost",
 } satisfies Omit<Env, "ASSETS">;

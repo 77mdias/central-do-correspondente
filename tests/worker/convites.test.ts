@@ -52,7 +52,7 @@ test("conta pendente não convida", async () => {
   const g = await gestorComEscritorio(req, "com_corretores", { ativa: false });
   const r = await req(`/api/contas/${g.contaId}/convites`, { body: { email: "a@x.com", perfil: "funcionaria" }, cookie: g.cookie });
   expect(r.status).toBe(403);
-  expect(await r.json()).toEqual({ erro: "sem_permissao" });
+  expect(await r.json()).toEqual({ erro: "conta_somente_leitura", status: "pendente" });
 });
 
 test("convite de corretor exige o corretor", async () => {
