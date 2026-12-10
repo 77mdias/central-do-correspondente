@@ -40,7 +40,7 @@ Faça um escritório de cada vez. Comece pela correspondente com menos clientes.
   criptenv run -e production -p <projeto> -- pnpm conta:liberar <email-da-gestora> <AAAA-MM-DD> <email-do-administrador>
   ```
 
-  Desde a fase 4 o comando grava pela função `definir_cortesia`, que exige um administrador (auditoria em nome dele). Uma vez só, com a conexão de dono: `update "user" set "adminSistema" = true where email = '<email-do-administrador>';` (o usuário precisa ter conta no app).
+  Desde a fase 4 o comando grava pela função `definir_cortesia`, que exige um administrador (auditoria em nome dele). Uma vez só, com a conexão de dono: `update "user" set "adminSistema" = true where email = '<email-do-administrador>';` (o usuário precisa ter conta no app). Para abrir o painel do sistema (`/api/sistema/*`), o administrador ainda cadastra o segundo fator (TOTP) no app; sem ele, o painel responde `segundo_fator_pendente`. O `conta:liberar` não depende do segundo fator.
 
 - [ ] A gestora entra de novo e confere que o aviso "Conta aguardando liberação" sumiu.
 

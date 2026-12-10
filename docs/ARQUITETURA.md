@@ -91,7 +91,7 @@ Um único Worker (Hono) serve a SPA e expõe a API inteira. A cada pedido ele ab
 | `GET /api/contas/:contaId/vgv/relatorio?de=&ate=` | Relatório de VGV e comissões do período (G, auditoria `exportar`) | 4 |
 | `GET /api/contas/:contaId/exportacao` | Todos os dados do escritório, sem anexos, também em modo leitura (G, auditoria `exportar`) | 4 |
 | `POST · DELETE /api/push/inscrever` · `GET /api/push/chave` · `POST /api/push/teste` | Inscrição de push do aparelho, chave VAPID pública e envio de teste (1 por minuto) | 4 |
-| `GET /api/sistema/contas` · `PATCH /api/sistema/contas/:id` | Painel do sistema: lista com contagem por status; cortesia e plano por `definir_cortesia` (só `adminSistema`, com segundo fator) | 4 |
+| `GET /api/sistema/contas?busca=&status=&cortesia=true` · `PATCH /api/sistema/contas/:id` | Painel do sistema (seção abaixo): lista com contagem por status e de cortesia; cortesia e plano por `definir_cortesia` (só `adminSistema`, com segundo fator) | 4 |
 | `POST /api/webhooks/asaas` | Eventos do Asaas (token no cabeçalho `asaas-access-token`): o corpo só dispara a releitura da API | 4 |
 
 Contrato da fase 4: os esquemas Zod de pedido e resposta dessas rotas ficam em `src/regras/esquemas.ts` (seção "Fase 4"). Rotas de assinatura em `worker/rotas/assinatura.ts` (só gestor; outro perfil recebe 404), webhook em `worker/rotas/webhook-asaas.ts`.
@@ -118,6 +118,24 @@ Comportamento:
 - **Voltar a assinar**: `ACTIVE` com `nextDueDate` no dia seguinte ao `acesso_ate` (ou um mês depois, se uma fatura apagada foi restaurada), restaura as faturas apagadas pela auditoria do cancelamento e chama `desfazer_cancelamento`.
 - **Desistir** (até 7 dias do primeiro pagamento): estorna as faturas pagas (cartão e Pix por `/refund`; boleto por `/bankSlip/refund`, que devolve o link onde o pagador informa a conta), apaga a assinatura e cancela na hora. Resposta `{ estorno: { status: "em_processamento", url? } }`. Estorno recusado pelo Asaas (400, ex.: saldo) não impede a desistência: a rotina diária tenta de novo por 30 dias. Escrita (`POST`, `PUT`, `PATCH`, `DELETE`) em `/api/contas/:contaId/*` com a conta sem gravar responde `403 { erro: "conta_somente_leitura", status }` (`CONTA_SOMENTE_LEITURA` em `worker/rotas/comum.ts`); ficam fora da checagem desativar membro, as rotas de assinatura, push, preferências, telemetria e exportação. `sem_permissao` fica para falta de permissão real.
 
+**Painel do sistema** (`worker/rotas/sistema.ts`, RF-68, H4). Lê e grava como `app_system` (vê todas as contas), depois de conferir, com o usuário lido do banco no próprio pedido e nesta ordem, em toda rota `/api/sistema/*`:
+
+| Status | Corpo | Quando |
+|---|---|---|
+| 401 | `{ erro: "nao_autenticado" }` | sem sessão |
+| 403 | `{ erro: "sem_permissao" }` | o usuário não tem `adminSistema` |
+| 403 | `{ erro: "segundo_fator_pendente" }` | administrador sem o segundo fator cadastrado (`twoFactorEnabled`); a tela leva ao cadastro |
+
+- `GET /api/sistema/contas`: query `esquemaBuscaContasSistema` (`busca` por nome do escritório, texto puro, sem curinga; `status`; `cortesia=true` só com `ativa_ate >= hoje_br()`; combináveis; valor inválido → 400 `validacao`). Resposta `esquemaContasSistema`: nome, e-mail do gestor, CPF/CNPJ mascarado, plano, status, `ativaAte`, criada em; nenhum dado de cliente. `contagem` (todos os status, zero incluído) e `contagemCortesia` contam sempre todas as contas, sem os filtros.
+- `PATCH /api/sistema/contas/:id` `{ plano?, ativaAte? }` (`esquemaCortesia`): grava por `definir_cortesia` (confere o administrador, auditoria com antes e depois). `ativaAte` ausente mantém a data; `null` encerra a cortesia. Respostas: 204; 400 `validacao` (corpo vazio, campo a mais, ou `campos: ["ativaAte"]` para data nova no passado); 404 `nao_encontrado`.
+
+**Segundo fator** (M-8): plugin `twoFactor` do Better Auth em `/api/auth/two-factor/*` (sem rota própria): `enable` `{ password }`, `verify-totp` `{ code }` (confirma o cadastro e serve ao login depois de `twoFactorRedirect`), `verify-backup-code` `{ code }`, `generate-backup-codes` `{ password }`. Regras no servidor (`worker/auth.ts`):
+- `trustDevice` é sempre `false` em `verify-*` (hook `before`), seja qual for o corpo: nenhum aparelho fica dispensado do código.
+- `verify-totp` e `verify-backup-code`: 5 tentativas a cada 5 minutos por IP (`rateLimit` no banco), depois `429`. O plugin ainda trava o desafio do login depois de 5 erros e a conta por 15 minutos depois de 10.
+- Ao confirmar o cadastro (primeiro `verify-totp` com sessão), as outras sessões do usuário caem (hook `after`); fica só a sessão nova.
+- Segredo TOTP e códigos de recuperação ficam cifrados com o `BETTER_AUTH_SECRET` na tabela `twoFactor` (só `app_system`). Trocar esse segredo invalida os dois: os administradores cadastram o segundo fator de novo.
+- Tirar o `adminSistema` de alguém apaga a linha do segundo fator e desliga `twoFactorEnabled` (gatilho `user_sai_do_admin`).
+
 A situação da assinatura sai sempre da API do Asaas (assinatura + faturas) pela função pura `situacaoAssinatura` (`src/regras/assinatura.ts`): removida → `cancelada`; `INACTIVE` → `ativa` até `acesso_ate`, depois `cancelada`; nenhuma fatura paga → `pendente`; fatura vencida → `em_atraso` até o 7º dia, `suspensa` a partir do 8º; senão `ativa`. O banco grava pelo `aplicar_situacao_assinatura` (MODELO-DE-DADOS §4).
 
 O `usuarioId` vem sempre da sessão, nunca do corpo do pedido. O escritório ativo vem na URL; trocar o id não abre nada, porque a RLS confere por linha a participação em `membros`.
@@ -126,7 +144,7 @@ O `usuarioId` vem sempre da sessão, nunca do corpo do pedido. O escritório ati
 
 | Quando | Rotina |
 |---|---|
-| Diário 3h (6h UTC) | Exclusão programada de anexos: aviso por e-mail a G e F 5 dias antes (P-07), exclusão no dia de `anexos_apagar_em` e limpeza de objetos sem linha. Depois dela, `rotinaAssinaturas` (`worker/rotinas/assinaturas.ts`): reconciliação de cada conta com assinatura (ou cortesia vencida há 89+ dias) com o Asaas, conversão em `cancelada` de suspensa ou cortesia vencida há 90 dias (só com aceite dos termos `2026-12-v2`; apaga a assinatura no Asaas e avisa por e-mail), nova tentativa de estorno das desistências, aviso de exclusão 7 dias antes, exclusão M-10 (no máximo 20 por dia: S3, Asaas e `excluir_conta_cancelada`) e retenção (`eventos_asaas` e `contas_encerradas` com 5 anos, `rateLimit` com 1 dia) |
+| Diário 3h (6h UTC) | Exclusão programada de anexos: aviso por e-mail a G e F 5 dias antes (P-07), exclusão no dia de `anexos_apagar_em` e limpeza de objetos sem linha. Depois dela, `rotinaAssinaturas` (`worker/rotinas/assinaturas.ts`): reconciliação de cada conta com assinatura (ou cortesia vencida há 89+ dias) com o Asaas, conversão em `cancelada` de suspensa ou cortesia vencida há 90 dias (só com aceite dos termos `2026-12-v2`; apaga a assinatura no Asaas e avisa por e-mail), nova tentativa de estorno das desistências, aviso de exclusão 7 dias antes, exclusão M-10 (no máximo 20 por dia; com a linha travada, reconfere status, aviso há 7 dias e data de exclusão antes de tocar no S3; depois S3, Asaas e `excluir_conta_cancelada`) e retenção (`eventos_asaas` e `contas_encerradas` com 5 anos, `rateLimit` com 1 dia) |
 | Diário 8h (11h UTC) | Lembrete das cobranças do dia: push + e-mail para G e F de cada conta em que `conta_ativa` é verdadeira (rotina na fase 4, PR 8; o cron já está no `wrangler.jsonc` e o `scheduled` só roda a rotina do cron que disparou) |
 
 A passagem de `em_atraso` para só leitura no 8º dia não depende de cron: a própria `conta_ativa` compara `vencimento_em_aberto` com `hoje_br() - 7`; a reconciliação só atualiza o status para `suspensa`.
@@ -168,6 +186,7 @@ A passagem de `em_atraso` para só leitura no 8º dia não depende de cron: a pr
 | Backup diário | Backup do plano pago do Supabase + exportação da conta pelo gestor |
 | Dados no Brasil | Postgres e Storage no Supabase em São Paulo |
 | Segredos | CriptEnv (D-35): no container de desenvolvimento por `criptenv run`; em produção, segredos do Worker gravados a partir do CriptEnv. Nunca `.env` com valores no disco nem no repositório |
+| Painel do sistema | Só `adminSistema` com segundo fator (TOTP) cadastrado, conferidos no banco a cada pedido; sem "confiar neste aparelho"; 5 tentativas de código a cada 5 minutos; CPF/CNPJ mascarado e nenhum dado de cliente das correspondentes |
 | Abuso no cadastro aberto | Limite de tentativas do Better Auth guardado no banco; Turnstile se aparecer spam |
 
 Papel na LGPD: a correspondente é a **controladora** dos dados dos clientes dela; nós somos **operadores**. Os termos precisam dizer isso, e também que os dados são compartilhados com o corretor que indicou o cliente.
