@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { Entrar } from "./Entrar";
-import { SegundoFator } from "./SegundoFator";
+import { QrCodigo, SegundoFator } from "./SegundoFator";
 import { chaveDoUri } from "./segundo-fator";
 
 // Fluxos do segundo fator (M-8) pelas rotas do plugin do Better Auth em /api/auth/two-factor/*.
@@ -117,6 +117,7 @@ describe("cadastro do segundo fator", () => {
     await u.type(screen.getByLabelText("Confirme sua senha"), "segredo-123");
     await u.click(screen.getByRole("button", { name: "Continuar" }));
     expect(await screen.findByText("JBSW Y3DP EHPK 3PXP JBSW")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "QR code para cadastrar no aplicativo autenticador" })).toBeTruthy();
     expect(screen.getByRole("list", { name: "Códigos de recuperação" }).textContent).toBe("aaaaa-11111bbbbb-22222");
     expect(screen.getByText(/Eles não aparecem de novo/)).toBeTruthy();
     expect(corpos("/enable")).toEqual([{ password: "segredo-123" }]);
@@ -136,4 +137,20 @@ describe("cadastro do segundo fator", () => {
 
 test("chaveDoUri separa a chave em grupos de 4", () => {
   expect(chaveDoUri("otpauth://totp/x?secret=ABCDEFGHIJ")).toBe("ABCD EFGH IJ");
+});
+
+test("QR do totpURI: SVG com rótulo, fundo branco e margem de 4 módulos sem módulo escuro", () => {
+  render(<QrCodigo texto="otpauth://totp/Central:admin%40x.com?secret=JBSWY3DPEHPK3PXP&issuer=Central" />);
+  const svg = screen.getByRole("img", { name: "QR code para cadastrar no aplicativo autenticador" });
+  const [, , lado] = svg.getAttribute("viewBox")!.split(" ").map(Number);
+  expect(lado).toBeGreaterThanOrEqual(21 + 8); // versão 1 + 4 de cada lado
+  const [fundo, ...modulos] = Array.from(svg.querySelectorAll("rect"));
+  expect(fundo!.getAttribute("fill")).toBe("#fff");
+  expect(modulos.length).toBeGreaterThan(100);
+  for (const m of modulos) {
+    const [x, y] = [Number(m.getAttribute("x")), Number(m.getAttribute("y"))];
+    expect(m.getAttribute("fill")).toBe("#000");
+    expect(Math.min(x, y)).toBeGreaterThanOrEqual(4);
+    expect(Math.max(x, y)).toBeLessThan(lado! - 4);
+  }
 });

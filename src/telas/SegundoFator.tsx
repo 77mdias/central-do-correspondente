@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useNavigate } from "react-router";
+import { encode } from "uqr";
 import { authCliente } from "@/auth-cliente";
 import { Aviso, Botao, Campo, Cartao, Rotulo } from "@/componentes/ui";
 import { chaveDoUri, erroDoCodigo } from "./segundo-fator";
@@ -112,8 +113,22 @@ export function SegundoFator() {
   );
 }
 
-/** QR do `otpauth://`, desenhado no navegador: a CSP não deixa usar serviço externo. */
-function QrCodigo({ texto }: { texto: string }) {
-  void texto;
-  return null;
+/**
+ * QR do `otpauth://`, desenhado no navegador: a CSP não deixa usar serviço externo nem data URI. Módulos escuros
+ * sobre branco e margem de 4 módulos (quiet zone) mesmo no tema escuro, senão os aplicativos não leem.
+ */
+export function QrCodigo({ texto }: { texto: string }) {
+  const { data, size } = encode(texto, { border: 4 });
+  return (
+    <svg
+      role="img"
+      aria-label="QR code para cadastrar no aplicativo autenticador"
+      viewBox={`0 0 ${size} ${size}`}
+      shapeRendering="crispEdges"
+      className="size-56 self-start rounded"
+    >
+      <rect width={size} height={size} fill="#fff" />
+      {data.flatMap((linha, y) => linha.map((escuro, x) => escuro && <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill="#000" />))}
+    </svg>
+  );
 }
