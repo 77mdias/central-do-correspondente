@@ -55,6 +55,9 @@ export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, syst
     rateLimit: {
       enabled: true,
       storage: "database",
+      // um comando só (upsert): duas requisições juntas não colidem na chave única (o armazenamento "database" do
+      // Better Auth lê e depois insere, e a segunda dava duplicate key em rateLimit_key_key)
+      customStorage: { consume: (chave, regra) => consumirLimite(system, chave, regra) },
       window: 60,
       max: 100,
       customRules: {
@@ -68,6 +71,25 @@ export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, syst
 }
 
 export type Auth = ReturnType<typeof criarAuth>;
+
+/**
+ * Janela deslizante igual à do Better Auth: dentro da janela soma 1 e libera até `max`; acima disso recusa sem
+ * mexer em `lastRequest` (a contagem passa de `max` só para marcar a recusa); fora da janela recomeça em 1.
+ */
+export async function consumirLimite(system: Pool, chave: string, { window, max }: { window: number; max: number }) {
+  const agora = Date.now();
+  const r = await system.query<{ count: number; ultimo: number }>(
+    `insert into "rateLimit" (key, count, "lastRequest") values ($1, 1, $2)
+     on conflict (key) do update set
+       count = case when "rateLimit"."lastRequest" <= $2::bigint - $3 then 1 else "rateLimit".count + 1 end,
+       "lastRequest" = case when "rateLimit"."lastRequest" <= $2::bigint - $3 or "rateLimit".count < $4 then $2 else "rateLimit"."lastRequest" end
+     returning count, "lastRequest" as ultimo`,
+    [chave, agora, window * 1000, max],
+  );
+  const { count, ultimo } = r.rows[0]!;
+  if (count <= max) return { allowed: true, retryAfter: null };
+  return { allowed: false, retryAfter: Math.max(1, Math.ceil((ultimo + window * 1000 - agora) / 1000)) };
+}
 
 /** Conta criada há menos de 15 min com convite aberto para o e-mail: entra pelo convite, sem e-mail de confirmação. */
 async function temConviteAberto(system: Pool, email: string, criadoEm: Date): Promise<boolean> {
