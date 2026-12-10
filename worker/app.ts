@@ -15,6 +15,7 @@ import { rotasEquipe } from "./rotas/equipe";
 import { rotasEu } from "./rotas/eu";
 import { rotasImportacao } from "./rotas/importacao";
 import { rotasPortal } from "./rotas/portal";
+import { rotasSistema } from "./rotas/sistema";
 import { rotasTermos } from "./rotas/termos";
 import { rotasVgv } from "./rotas/vgv";
 import { rotasWebhookAsaas } from "./rotas/webhook-asaas";
@@ -102,6 +103,7 @@ export function criarApp(deps: { enviarEmail?: EnviarEmail; fetchAsaas?: typeof 
   app.route("/api", rotasTermos);
   app.route("/api", rotasAssinatura);
   app.route("/api", rotasWebhookAsaas);
+  app.route("/api", rotasSistema);
 
   app.onError((err, c) => {
     // a rota é o padrão ("/api/contas/:contaId/..."), não o endereço: o do convite leva o token
