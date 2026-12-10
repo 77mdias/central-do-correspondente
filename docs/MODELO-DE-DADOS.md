@@ -313,6 +313,15 @@ O mínimo para obrigação fiscal e defesa em disputa de cobrança, guardado por
 
 Telemetria de produto (ARQUITETURA, "Telemetria"). Dado pseudonimizado (`conta_id` + `perfil` + horário identificam o gestor no plano Simples): sem `usuario_id`, IP, user agent, e-mail, nome, documento nem texto livre. RLS ligada, sem política; nenhum grant ao `app_user`; `app_system` insere, lê e apaga. Retenção de 13 meses pela rotina diária.
 
+### alertas_sistema
+| Campo | Tipo |
+|---|---|
+| alerta | text (`[a-z_]`, ex.: `telemetria_volume_alto`) |
+| dia | date (dia contado, fuso de Brasília) |
+| enviado_em | timestamptz |
+
+Chave `(alerta, dia)`: o e-mail de cada alerta da rotina diária sai no máximo uma vez por dia, mesmo se a rotina rodar duas vezes. A linha só fica gravada se o envio sair. Sem dado pessoal. RLS ligada, sem política; só `app_system` lê e insere.
+
 ## 4. Funções auxiliares (security definer)
 
 ```sql
@@ -379,6 +388,7 @@ excluir_conta_cancelada(conta) returns boolean -- as 5 condições: cancelada; a
 | push_inscricoes | o próprio usuário | o próprio usuário |
 | eventos_asaas | ninguém | só Worker |
 | eventos_produto | ninguém (só `app_system`) | só Worker (`app_system`) |
+| alertas_sistema | ninguém (só `app_system`) | só a rotina diária (`app_system`) |
 
 Storage (`documentos`): inserir quando o primeiro segmento do caminho é uma conta em que o usuário pode anexar para aquele cliente; **sem select** para usuários comuns.
 

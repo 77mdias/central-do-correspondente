@@ -49,6 +49,10 @@
     // produção: escolhida no build (pnpm deploy:producao); o nome bate com o Worker do painel
     "production": {
       "name": "central-do-correspondente",
+      // só o domínio próprio, que tem a regra de rate limit da zona (eventos-anonimos, T-1); o workers.dev e as URLs de
+      // preview passariam ao largo dela. Declarado aqui: desligar só pelo painel volta no próximo deploy.
+      "workers_dev": false,
+      "preview_urls": false,
       // Workers Logs (fase 3): o Worker só registra erros sem dados pessoais (worker/log.ts); a query string sai dos logs
       "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": true }, "redact_query_string": true },
       "hyperdrive": [
