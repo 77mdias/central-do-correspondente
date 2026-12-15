@@ -9,6 +9,7 @@ import { LinhaFornecedor, ResumoContrato } from "@/componentes/ResumoContrato";
 import { Aviso, Botao, Cartao, classeBotao, Dialogo, ErroTela, Rotulo, Selo } from "@/componentes/ui";
 import { chaves, useEquipe } from "@/consultas";
 import { type Assinatura as DadosAssinatura, chamarAssinatura, chaveAssinatura, type EscritorioConta, useAssinatura } from "@/consultas-assinatura";
+import { exportarDados } from "@/lib/exportacao";
 import { dataBr, diaBr, hojeBr, somarDias } from "@/regras/datas";
 import { formatarReais } from "@/regras/dinheiro";
 import {
@@ -58,6 +59,35 @@ function LinkAsaas({ url, children, variante = "primario", aoAbrir }: { url: str
       {children} <span aria-hidden="true">↗</span>
       <span className="sr-only"> (abre em nova aba)</span>
     </a>
+  );
+}
+
+/**
+ * Exportar os dados do escritório (H7, DESIGN_SPEC §5.7). Fica na tela Assinatura, que é só do gestor e abre em
+ * qualquer status: a rota é GET e funciona em modo leitura. T-24 e T-25 são gravados pelo servidor.
+ */
+export function CartaoDadosEscritorio({ contaId }: { contaId: string }) {
+  const exportar = useMutation({ mutationFn: () => exportarDados(contaId) });
+  const encerrada = exportar.error instanceof ErroApi && exportar.error.codigo === "retencao_encerrada";
+  return (
+    <Cartao className="flex flex-col items-start gap-3">
+      <h2 className="text-xl font-medium tracking-[-0.02em]">Dados do escritório</h2>
+      <p className="text-sm text-texto-2">
+        Baixe um arquivo com clientes, corretores, documentos marcados e o histórico de cada cliente, em planilhas que abrem no Excel e no
+        Google Planilhas. Os arquivos anexados não vão junto: baixe-os pela ficha de cada cliente.
+      </p>
+      <Botao variante="secundario" carregando={exportar.isPending} disabled={encerrada} onClick={() => exportar.mutate()} className="max-sm:w-full">
+        {exportar.isPending ? "Preparando os arquivos…" : "Exportar dados do escritório"}
+      </Botao>
+      <div aria-live="polite" className="empty:hidden w-full">
+        {exportar.isSuccess && <Aviso tom="ok">Dados baixados.</Aviso>}
+        {exportar.isError && (
+          <Aviso tom={encerrada ? "atencao" : "erro"}>
+            {encerrada ? "O prazo para baixar os dados deste escritório terminou e eles já foram excluídos." : "Não foi possível gerar os arquivos. Tente de novo."}
+          </Aviso>
+        )}
+      </div>
+    </Cartao>
   );
 }
 
@@ -155,22 +185,7 @@ export function ConteudoAssinatura({ escritorio }: { escritorio: EscritorioConta
               </Botao>
             </Cartao>
           )}
-          <Cartao className="flex flex-col items-start gap-3">
-            <h2 className="text-xl font-medium tracking-[-0.02em]">Dados do escritório</h2>
-            <p className="text-sm text-texto-2">
-              Baixe uma planilha com clientes, corretores, documentos marcados e o histórico de cada cliente. Os arquivos anexados não vão na
-              planilha: baixe-os pela ficha de cada cliente.
-            </p>
-            {/* a exportação entra no PR 7 (H7); até lá, o botão fica desabilitado com a dica. telemetria: T-24, T-25 */}
-            <div className="flex flex-col items-start gap-1.5 max-sm:w-full">
-              <Botao variante="secundario" disabled aria-describedby="exportar-dica" className="max-sm:w-full">
-                Exportar dados do escritório
-              </Botao>
-              <p id="exportar-dica" className="text-sm text-texto-3">
-                Disponível em breve.
-              </p>
-            </div>
-          </Cartao>
+          <CartaoDadosEscritorio contaId={contaId} />
           {["ativa", "em_atraso", "suspensa"].includes(estado) && (
             <div>
               {/* fantasma em --perigo; sempre à vista, nunca escondido num menu (G-03) */}
