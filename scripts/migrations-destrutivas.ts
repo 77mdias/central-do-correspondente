@@ -23,7 +23,8 @@ export function comandosDestrutivos(sql: string): string[] {
   const up = sql
     .split(/^--\s*migrate:down/m)[0]!
     .replace(/--.*$/gm, "")
-    .replace(/\$([a-z_]*)\$[\s\S]*?\$\1\$/gi, "$$$$") // corpo de função: delete/drop ali dentro não roda na migration
+    // corpo de função (`as $$...$$`): o que tem ali dentro não roda na migration. Bloco `do $$...$$` roda, então fica
+    .replace(/\bas\s+\$([a-z_]*)\$[\s\S]*?\$\1\$/gi, "as $$$$")
     .toLowerCase();
   return up
     .split(";")

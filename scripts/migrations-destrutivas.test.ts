@@ -26,6 +26,7 @@ test("pega os destrutivos, inclusive quebrados em linhas e sem COLUMN", () => {
     "drop materialized view h;",
     "delete from i;",
     "alter type j rename value 'k' to 'l';",
+    "do $$ begin delete from clientes; end $$;", // bloco DO roda na migration
   ];
   for (const c of casos) expect(comandosDestrutivos(`-- migrate:up\n${c}\n-- migrate:down\n`), c).toHaveLength(1);
 });
