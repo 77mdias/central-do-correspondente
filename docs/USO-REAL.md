@@ -25,6 +25,8 @@ A fase 3 termina quando **as 2 correspondentes usam o app por 2 semanas sem bloq
   pnpm deploy:producao
   ```
 
+  Desde a D-42 (15/12/2026) os dois passos rodam sozinhos no CI a cada merge na `main`; os comandos acima ficam para emergência.
+
 - [ ] **Workers Logs ligados.** No painel da Cloudflare: *Workers & Pages → central-do-correspondente → Observability*. Depois do deploy aparecem os pedidos e, quando houver, os erros (ver §3).
 - [ ] **E-mail funcionando.** Faça um cadastro de teste com um e-mail seu e confira que a confirmação chega (Resend, D-38). Se não chegar, olhe *Resend → Logs*.
 

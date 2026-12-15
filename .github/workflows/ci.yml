@@ -4,6 +4,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  # E2E completo de madrugada (3h de Brasília) na main; também dá para disparar na mão
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
 
 jobs:
   app:
@@ -42,6 +46,7 @@ jobs:
       - run: pnpm test:worker
 
   e2e:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -68,3 +73,40 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@v4
         with: { name: playwright-report, path: playwright-report, retention-days: 7 }
+
+  # Produção (D-42): a cada push na main com app e db verdes. Migrations antes do código, depois o /api/saude.
+  # Os segredos ficam no environment `production` (só a main) e entram só no passo que usa.
+  deploy:
+    needs: [app, db]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: { group: deploy-producao, cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Migration destrutiva pendente precisa da marca
+        shell: bash
+        env: { DATABASE_URL_OWNER: "${{ secrets.DATABASE_URL_OWNER }}" }
+        run: pnpm exec dbmate --env DATABASE_URL_OWNER --migrations-dir db/migrations status | pnpm -s tsx scripts/migrations-destrutivas.ts
+      - name: Migrations
+        env: { DATABASE_URL_OWNER: "${{ secrets.DATABASE_URL_OWNER }}" }
+        run: pnpm db:migrate
+      - name: Deploy do Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm deploy:producao
+      - name: Saúde da produção
+        shell: bash
+        run: |
+          for i in $(seq 1 12); do
+            codigo=$(curl -s -o saude.json -w '%{http_code}' https://central-correspondente.wdias.tech/api/saude || true)
+            [ "$codigo" = 200 ] && { cat saude.json; exit 0; }
+            sleep 5
+          done
+          echo "::error::/api/saude respondeu $codigo: $(cat saude.json)"
+          exit 1
