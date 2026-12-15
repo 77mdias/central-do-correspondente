@@ -1,0 +1,6 @@
+# Atualiza os SHAs fixos das actions do CI (D-42)
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
