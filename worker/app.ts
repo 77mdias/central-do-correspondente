@@ -27,6 +27,9 @@ import { registrarEvento } from "./telemetria";
 const LIVRES_DE_LEITURA = /^\/api\/contas\/[^/]+\/(assinatura(\/.*)?|membros\/[^/]+\/desativar|preferencias|exportacao|eventos)$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Versão do último arquivo de db/migrations. tests/worker/saude.test.ts falha se ficar para trás. */
+export const ULTIMA_MIGRATION = "20261210150000";
+
 /** `fetchAsaas`: dublê da API do Asaas nos testes (nunca a API de verdade). */
 export function criarApp(deps: { enviarEmail?: EnviarEmail; fetchAsaas?: typeof fetch } = {}) {
   const app = new Hono<AppTipos>();
@@ -37,7 +40,19 @@ export function criarApp(deps: { enviarEmail?: EnviarEmail; fetchAsaas?: typeof 
     c.header("X-Content-Type-Options", "nosniff");
   });
 
-  app.get("/api/saude", (c) => c.json({ ok: true }));
+  // 503 quando o código no ar espera uma migration que o banco não tem (deploy antes do `pnpm db:migrate`).
+  app.get("/api/saude", async (c) => {
+    const pools = abrirPools(c.env);
+    try {
+      const r = await pools.system.query("select 1 from schema_migrations where version = $1", [ULTIMA_MIGRATION]);
+      return r.rowCount ? c.json({ ok: true }) : c.json({ ok: false, erro: "migrations_pendentes" }, 503);
+    } catch (e) {
+      registrarErro("saúde: banco", e);
+      return c.json({ ok: false, erro: "banco_indisponivel" }, 503);
+    } finally {
+      c.executionCtx.waitUntil(pools.fechar());
+    }
+  });
 
   // Por pedido: conexões, Better Auth, envio de e-mail (depois da resposta) e a sessão.
   app.use("/api/*", async (c, next) => {
