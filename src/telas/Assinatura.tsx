@@ -49,6 +49,9 @@ const SELO_FATURA = {
 } as const;
 
 const ERRO_ASAAS = "Não conseguimos falar com o sistema de pagamento agora. Tente de novo em alguns minutos.";
+/** Erro ao pagar: termos novos sem aceite têm texto próprio (a casca já relê /api/eu e abre a tela de aceite). */
+export const erroPagamento = (e: unknown) =>
+  e instanceof ErroApi && e.codigo === "termos_pendentes" ? "Os termos foram atualizados. Aceite a nova versão para continuar." : ERRO_ASAAS;
 const dia = (d: string | null | undefined) => (d ? dataBr(d) : "");
 const outro = (p: Plano): Plano => (p === "simples" ? "com_corretores" : "simples");
 
@@ -262,7 +265,7 @@ export function ConteudoAssinatura({ escritorio }: { escritorio: EscritorioConta
             : "A primeira fatura vence no dia seguinte ao fim da cortesia. Até lá, nada é cobrado."
         }
         confirmar="Ativar assinatura"
-        erro={ERRO_ASAAS}
+        erro={erroPagamento}
         acao={() => chamarAssinatura(esquemaFaturaUrl, `/api/contas/${contaId}/assinatura`, { method: "POST" })}
         aoFechar={fechar}
         aoConcluir={() => concluir("Assinatura ativada. Nada é cobrado até o fim da cortesia.")}
@@ -337,7 +340,7 @@ function PassoPagamento({
       <div className="flex flex-col gap-3">
         {pagar.isError && (
           <Aviso tom="erro" className="flex flex-col items-start gap-2">
-            {ERRO_ASAAS}
+            {erroPagamento(pagar.error)}
             <Botao variante="secundario" onClick={() => pagar.mutate()}>
               Tentar de novo
             </Botao>
@@ -468,7 +471,7 @@ function CartaoPlano({
           </div>
         )}
       </div>
-      {assinarDeNovo.isError && <Aviso tom="erro">{ERRO_ASAAS}</Aviso>}
+      {assinarDeNovo.isError && <Aviso tom="erro">{erroPagamento(assinarDeNovo.error)}</Aviso>}
     </Cartao>
   );
 }
@@ -711,7 +714,8 @@ function DialogoConfirmar<T>({
   titulo: string;
   texto: string;
   confirmar: string;
-  erro: string;
+  /** Texto do erro, fixo ou a partir do erro da API. */
+  erro: string | ((e: unknown) => string);
   acao: () => Promise<T>;
   aoFechar: () => void;
   aoConcluir: () => void;
@@ -739,7 +743,7 @@ function DialogoConfirmar<T>({
       }
     >
       <p>{texto}</p>
-      {m.isError && <Aviso tom="erro">{erro}</Aviso>}
+      {m.isError && <Aviso tom="erro">{typeof erro === "function" ? erro(m.error) : erro}</Aviso>}
     </Dialogo>
   );
 }

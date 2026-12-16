@@ -1,8 +1,15 @@
-import { QueryClient, useQuery } from "@tanstack/react-query";
+import { MutationCache, QueryClient, useQuery } from "@tanstack/react-query";
 import { api, ErroApi } from "./api";
 import type { Equipe, Eu } from "./tipos-api";
 
-export const clienteConsultas = new QueryClient({
+export const clienteConsultas: QueryClient = new QueryClient({
+  // termos novos publicados com a tela aberta: o servidor recusa com termos_pendentes e a casca relê /api/eu,
+  // que mostra a tela de novo aceite (RF-67)
+  mutationCache: new MutationCache({
+    onError: (e) => {
+      if (e instanceof ErroApi && e.codigo === "termos_pendentes") void clienteConsultas.invalidateQueries({ queryKey: chaves.eu });
+    },
+  }),
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: true, // sem tempo real: atualiza ao voltar para a aba (D-32)
