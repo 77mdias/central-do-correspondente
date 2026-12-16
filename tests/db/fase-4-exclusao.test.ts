@@ -46,6 +46,14 @@ describe("regra da exclusão", () => {
     expect(await excluir(s.contaB)).toBe(false);
   });
 
+  test("pedido às 23h30 de Brasília conta como daquele dia, com a sessão em UTC", async () => {
+    await poolOwner.query(
+      `update contas set status_assinatura = 'cancelada', acesso_ate = null, cancelamento_pedido_em = '2026-12-10 23:30:00-03' where id = $1`,
+      [s.contaB],
+    );
+    expect((await linha<{ d: string }>("select exclusao_em($1)::text as d", [s.contaB])).d).toBe("2027-03-10");
+  });
+
   test("conta que não está cancelada não sai", async () => {
     await cancelada(s.contaB, 200);
     await poolOwner.query("update contas set status_assinatura = 'ativa' where id = $1", [s.contaB]);

@@ -4,14 +4,15 @@ import { z } from "zod";
 import {
   ehPaga, estornoDasFaturas, fimPeriodoPago, formaPagamento, podeDesistir, primeiroPagamentoEm, somarMes, statusFatura,
 } from "../../src/regras/assinatura";
-import { diasAte, somarDias } from "../../src/regras/datas";
+import { dataBr, diasAte, somarDias } from "../../src/regras/datas";
 import { mascararDocumento } from "../../src/regras/documento";
 import { esquemaCancelar, esquemaTrocarPlano, type esquemaAssinatura, type esquemaDesistencia } from "../../src/regras/esquemas";
-import { PLANOS } from "../../src/regras/planos";
+import { PLANOS, TERMOS_VERSAO } from "../../src/regras/planos";
 import { ErroAsaas, linkAsaasSeguro, recusaCobranca } from "../asaas";
 import { aplicarSituacao, type ContaCobranca, Divergencia, emSistema, lerAsaas, reconciliarConta, travarConta } from "../assinatura";
 import { type AppTipos, exigirUsuario } from "../contexto";
 import { withUser } from "../db";
+import { emailDesistencia } from "../emails";
 import { registrarErro } from "../log";
 import { registrarEvento } from "../telemetria";
 import { corpo, ErroRota, ids, naoEncontrado } from "./comum";
@@ -116,6 +117,9 @@ rotasAssinatura.post("/contas/:contaId/assinatura", async (c) => {
   const conta = await contaDoGestor(c).catch((e) => e as ErroRota);
   if (conta instanceof ErroRota) return c.json(conta.corpo, conta.status);
   const u = c.var.usuario!;
+  // a cobrança só sai com a versão atual dos termos aceita (a SPA já pede o aceite; aqui é a barreira do servidor)
+  const termos = await c.var.pools.system.query<{ v: string | null }>(`select "termosVersao" as v from "user" where id = $1`, [u.id]);
+  if (termos.rows[0]?.v !== TERMOS_VERSAO) return c.json({ erro: "termos_pendentes" }, 409);
   const asaas = c.var.asaas;
   return responder(c, conta, async () => {
     const sub = await emSistema(c.var.pools.system, async (db) => {
@@ -301,9 +305,13 @@ rotasAssinatura.post("/contas/:contaId/assinatura/desistir", async (c) => {
       await auditar(db, c, conta, { operacao: "desistir", faturas: pagas.map((f) => f.id), antes: { status: k.status }, depois: { status: "cancelada" } });
       await registrarEvento(db, "status_conta_mudou", conta, { de: k.status, para: "cancelada", causa: "reconciliacao" }, "gestor");
       await registrarEvento(db, "desistencia_pedida", conta, { dias_desde_pagamento: -diasAte(primeiro!, k.hoje), forma: formaPagamento(pagas[0]?.billingType) }, "gestor");
-      const corpoResp: z.infer<typeof esquemaDesistencia> = { estorno: { status: "em_processamento", ...(url ? { url } : {}) } };
-      return corpoResp;
+      const resposta: z.infer<typeof esquemaDesistencia> = { estorno: { status: "em_processamento", ...(url ? { url } : {}) } };
+      const nome = (await db.query<{ n: string }>("select nome_escritorio as n from contas where id = $1", [conta])).rows[0]!.n;
+      return { resposta, nome, hoje: k.hoje, url };
     });
-    return c.json(r);
+    // confirmação imediata do pedido (Decreto 7.962/2013, art. 5º, §4º), depois de a transação gravar
+    const u = c.var.usuario!;
+    c.var.enviar({ para: u.email, ...emailDesistencia(u.nome, r.nome, dataBr(r.hoje), r.url) });
+    return c.json(r.resposta);
   });
 });

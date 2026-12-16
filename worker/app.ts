@@ -28,7 +28,7 @@ const LIVRES_DE_LEITURA = /^\/api\/contas\/[^/]+\/(assinatura(\/.*)?|membros\/[^
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Versão do último arquivo de db/migrations. tests/worker/saude.test.ts falha se ficar para trás. */
-export const ULTIMA_MIGRATION = "20261210150000";
+export const ULTIMA_MIGRATION = "20261215130000";
 
 /** `fetchAsaas`: dublê da API do Asaas nos testes (nunca a API de verdade). */
 export function criarApp(deps: { enviarEmail?: EnviarEmail; fetchAsaas?: typeof fetch } = {}) {

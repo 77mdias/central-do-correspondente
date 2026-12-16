@@ -71,3 +71,16 @@ export function emailVolumeTelemetria(data: string, anonimos: number, total: num
       `Conferir a regra de rate limit "eventos-anonimos" da Cloudflare e o log "telemetria_volume_alto" no Workers Logs.${assinatura}`,
   };
 }
+
+/** Confirmação imediata do pedido de arrependimento (CDC art. 49; Decreto 7.962/2013, art. 5º, §4º). */
+export function emailDesistencia(nome: string, escritorio: string, data: string, urlEstorno: string | null) {
+  return {
+    assunto: `Recebemos o pedido de desistência de ${escritorio}`,
+    texto:
+      `Olá, ${nome}!\n\nRecebemos em ${data} o seu pedido de desistência da assinatura do escritório ${escritorio}. A assinatura foi cancelada e o valor pago será devolvido integralmente pelo Asaas.\n\n` +
+      (urlEstorno
+        ? `O pagamento foi por boleto: informe a conta que recebe a devolução neste link do Asaas:\n${urlEstorno}\n\n`
+        : "No cartão, o estorno aparece na fatura; no Pix, volta para a conta que pagou.\n\n") +
+      `Os dados do escritório continuam disponíveis em modo leitura por 90 dias, para exportar.${assinatura}`,
+  };
+}

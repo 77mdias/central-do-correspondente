@@ -38,6 +38,8 @@ export type ContaCobranca = {
   criadoEm: string;
   hoje: string;
   termosVersaoGestor: string | null;
+  /** Dia (Brasília) em que o gestor aceitou os termos atuais: a conversão não conta dias de antes do aceite. */
+  termosAceitosEmGestor: string | null;
 };
 
 /** Trava a linha da conta e lê o que a cobrança precisa. Null se a conta não existe. */
@@ -48,7 +50,9 @@ export async function travarConta(db: PoolClient, conta: string): Promise<ContaC
             c.asaas_customer_id as "customerId", c.asaas_subscription_id as "subscriptionId", c.criado_em as "criadoEm",
             hoje_br()::text as hoje,
             (select u."termosVersao" from membros m join "user" u on u.id = m.usuario_id
-              where m.conta_id = c.id and m.perfil = 'gestor' order by m.criado_em limit 1) as "termosVersaoGestor"
+              where m.conta_id = c.id and m.perfil = 'gestor' order by m.criado_em limit 1) as "termosVersaoGestor",
+            (select (u."termosAceitosEm" at time zone 'America/Sao_Paulo')::date::text from membros m join "user" u on u.id = m.usuario_id
+              where m.conta_id = c.id and m.perfil = 'gestor' order by m.criado_em limit 1) as "termosAceitosEmGestor"
        from contas c where c.id = $1 for update of c`,
     [conta],
   );
@@ -100,6 +104,7 @@ export async function aplicarSituacao(
     hoje: conta.hoje,
     ativaAte: conta.ativaAte,
     termosVersaoGestor: converter ? conta.termosVersaoGestor : null,
+    termosAceitosEmGestor: conta.termosAceitosEmGestor,
   });
   const semMudanca = { status: conta.status, mudou: false, convertida: false };
   if (!lida && !s.convertida) return semMudanca;

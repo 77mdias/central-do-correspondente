@@ -88,14 +88,22 @@ describe("pagar (POST …/assinatura, RF-70)", () => {
     expect(t.falso.chamadas).toHaveLength(0);
   });
 
-  test("API de produção com o fornecedor ainda não preenchido: recusa a cobrança real", async () => {
-    const t = await montar({ ASAAS_API_URL: "https://api.asaas.com/v3" });
+  test("gestor com termos antigos não paga: 409 termos_pendentes, sem chamar o Asaas", async () => {
+    const t = await montar();
+    await poolOwner.query(`update "user" set "termosVersao" = 'v1' where id = $1`, [t.gId]);
     const r = await t.post();
     expect(r.status).toBe(409);
-    expect(await r.json()).toEqual({ erro: "fornecedor_pendente" });
+    expect(await r.json()).toEqual({ erro: "termos_pendentes" });
+    expect(t.falso.chamadas).toHaveLength(0);
+  });
+
+  test("API de produção com o fornecedor preenchido (P-10) cobra; host desconhecido recusa", async () => {
+    const t = await montar({ ASAAS_API_URL: "https://api.asaas.com/v3" });
+    expect((await t.post()).status).toBe(200);
+    expect(t.falso.chamadas.some((c) => c.metodo === "POST" && c.caminho.startsWith("/subscriptions"))).toBe(true);
     const u = await montar({ ASAAS_API_URL: "https://outro.exemplo.com/v3" });
     expect((await u.post()).status).toBe(503);
-    expect(t.falso.chamadas).toHaveLength(0);
+    expect(u.falso.chamadas).toHaveLength(0);
   });
 
   test("Asaas fora: 502 e nada gravado", async () => {
@@ -317,11 +325,22 @@ describe("desistir com estorno (CDC art. 49)", () => {
     expect(tela).toMatchObject({ estorno: { status: "estornado" }, podeDesistir: false });
   });
 
+  test("confirma o pedido por e-mail ao gestor na hora (Decreto 7.962/2013, art. 5º, §4º)", async () => {
+    const t = await montar();
+    await assinadaEPaga(t);
+    const antes = t.emails.length;
+    expect((await t.post("/desistir")).status).toBe(200);
+    const e = t.emails.slice(antes).find((x) => x.assunto.startsWith("Recebemos o pedido de desistência"));
+    expect(e?.texto).toContain("será devolvido integralmente");
+    expect(e?.texto).not.toContain("asaas.com/refund");
+  });
+
   test("boleto: devolve o link do Asaas em que o pagador informa a conta", async () => {
     const t = await montar();
     const { f } = await assinadaEPaga(t, { forma: "BOLETO" });
     const r = (await (await t.post("/desistir")).json()) as { estorno: { url: string } };
     expect(r.estorno.url).toBe(`https://www.asaas.com/refund/${f.id}`);
+    expect(t.emails.at(-1)?.texto).toContain(`https://www.asaas.com/refund/${f.id}`); // o e-mail leva o mesmo link
   });
 
   test("depois de 7 dias: 409 fora_do_prazo e nada muda", async () => {
@@ -331,6 +350,7 @@ describe("desistir com estorno (CDC art. 49)", () => {
     expect(r.status).toBe(409);
     expect(await r.json()).toEqual({ erro: "fora_do_prazo" });
     expect(sub.deleted).toBe(false);
+    expect(t.emails.some((x) => x.assunto.startsWith("Recebemos o pedido de desistência"))).toBe(false);
   });
 
   test("Pix sem saldo (400): segue em processamento e a assinatura sai mesmo assim", async () => {

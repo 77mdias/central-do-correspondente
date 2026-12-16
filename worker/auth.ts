@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins";
-import { logAuth } from "./log";
+import { logAuth, registrarErro } from "./log";
 import type { Pool } from "pg";
 import type { Email } from "./email";
 import { emailContaExistente, emailRecuperarSenha, emailVerificacao } from "./emails";
@@ -84,6 +84,21 @@ export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, syst
         if (!id || nova?.user.id !== id) return;
         await system.query(`delete from "session" where "userId" = $1 and token <> $2`, [id, nova.session.token]);
       }),
+    },
+    // registro de acesso de 6 meses (Marco Civil, art. 15): IP e horário de cada sessão criada. Uma falha aqui não
+    // derruba o login; fica no log para correção
+    databaseHooks: {
+      session: {
+        create: {
+          after: async (s, ctx) => {
+            // o IP inteiro do cabeçalho: o s.ipAddress do Better Auth corta o IPv6 em /64 (bom para o limite, não para o registro)
+            const ip = ctx?.request?.headers.get("cf-connecting-ip") ?? ctx?.headers?.get("cf-connecting-ip") ?? s.ipAddress;
+            await system
+              .query("insert into registros_acesso (usuario_id, ip) values ($1, $2)", [s.userId, ip?.slice(0, 64) || null])
+              .catch((e) => registrarErro("registro de acesso não gravado", e));
+          },
+        },
+      },
     },
     rateLimit: {
       enabled: true,

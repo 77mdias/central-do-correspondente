@@ -62,9 +62,10 @@ function daApi(assinatura: AssinaturaAsaas, faturas: FaturaAsaas[], acessoAte: s
 /**
  * `assinatura` nula: conta sem assinatura no Asaas (cortesia); aí só a conversão importa.
  * Conversão (§3.7): suspensa (desde `vencimento + 8`) ou cortesia vencida sem assinatura (desde `ativaAte + 1`) há
- * 90 dias ou mais vira cancelada, só se o gestor aceitou os termos v2 e sem cortesia em vigor.
+ * 90 dias ou mais vira cancelada, só se o gestor aceitou os termos v2 e sem cortesia em vigor. Os 90 dias contam no
+ * máximo desde o dia do aceite: quem já estava em modo leitura antes da v2 não é convertido logo depois de aceitar.
  */
-export function situacaoAssinatura({ assinatura, faturas, acessoAte, hoje, ativaAte = null, termosVersaoGestor = null }: {
+export function situacaoAssinatura({ assinatura, faturas, acessoAte, hoje, ativaAte = null, termosVersaoGestor = null, termosAceitosEmGestor = null }: {
   assinatura: AssinaturaAsaas | null;
   faturas: FaturaAsaas[];
   /** `contas.acesso_ate`: fim do período pago quando o cancelamento está agendado. */
@@ -74,6 +75,8 @@ export function situacaoAssinatura({ assinatura, faturas, acessoAte, hoje, ativa
   ativaAte?: string | null;
   /** Versão dos termos aceita pelo gestor. */
   termosVersaoGestor?: string | null;
+  /** Dia (AAAA-MM-DD, Brasília) do aceite dessa versão. */
+  termosAceitosEmGestor?: string | null;
 }): Situacao {
   const s = assinatura ? daApi(assinatura, faturas, acessoAte, hoje) : { status: "pendente" as const, vencimentoEmAberto: null };
   if (s.status === "cancelada" || !aceitouConversao(termosVersaoGestor) || (ativaAte !== null && ativaAte >= hoje)) return s;
@@ -82,6 +85,7 @@ export function situacaoAssinatura({ assinatura, faturas, acessoAte, hoje, ativa
   else if (!assinatura && ativaAte !== null) inicio = somarDias(ativaAte, 1);
   // cortesia que acabou depois do início do modo leitura: conta a partir do fim dela
   if (inicio !== null && ativaAte !== null && ativaAte >= inicio) inicio = somarDias(ativaAte, 1);
+  if (inicio !== null && termosAceitosEmGestor !== null && termosAceitosEmGestor > inicio) inicio = termosAceitosEmGestor;
   if (inicio !== null && -diasAte(inicio, hoje) >= DIAS_PARA_CONVERSAO) return { status: "cancelada", vencimentoEmAberto: null, convertida: true };
   return s;
 }

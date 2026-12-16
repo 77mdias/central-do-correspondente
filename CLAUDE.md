@@ -59,7 +59,7 @@ RLS comprovada por teste: para cada perfil e para um usuário de **outra conta**
 
 ## Mapa da documentação
 
-- `docs/DECISOES.md` — decisões D-01..D-41 e pendências P-01..P-12 (ler primeiro).
+- `docs/DECISOES.md` — decisões D-01..D-43 e pendências P-01..P-12 (ler primeiro).
 - `docs/SRS.md` — requisitos RF-xx, regras RN-xx, matriz de permissões, RNF. Citar esses códigos em tarefas, commits e testes.
 - `docs/MODELO-DE-DADOS.md` — tipos, tabelas, RLS, gatilhos, views e o mapeamento do JSON do protótipo para o importador (gatilhos RN-07/RN-12 desligados durante a importação).
 - `docs/ARQUITETURA.md` — rotas do Worker, crons, integrações (Asaas idempotente via `eventos_asaas`), ambientes.

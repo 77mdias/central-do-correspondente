@@ -322,6 +322,16 @@ Telemetria de produto (ARQUITETURA, "Telemetria"). Dado pseudonimizado (`conta_i
 
 Chave `(alerta, dia)`: o e-mail de cada alerta da rotina diária sai no máximo uma vez por dia, mesmo se a rotina rodar duas vezes. A linha só fica gravada se o envio sair. Sem dado pessoal. RLS ligada, sem política; só `app_system` lê e insere.
 
+### registros_acesso (Marco Civil, art. 15)
+| Campo | Tipo |
+|---|---|
+| id | bigint identity |
+| usuario_id | uuid (sem chave estrangeira: o registro dura os 6 meses mesmo se o usuário for excluído) |
+| ip | text (até 64; do `cf-connecting-ip`) |
+| criado_em | timestamptz |
+
+Uma linha por sessão criada (login), gravada pelo `databaseHooks.session.create.after` do Better Auth (`worker/auth.ts`); a falha da gravação vai para o log e não derruba o login. A rotina diária apaga o que passa de 6 meses. RLS ligada, sem política; só `app_system` lê, insere e apaga. Prometido na Política de Privacidade v2, §6.
+
 ## 4. Funções auxiliares (security definer)
 
 ```sql
@@ -389,6 +399,7 @@ excluir_conta_cancelada(conta) returns boolean -- as 5 condições: cancelada; a
 | eventos_asaas | ninguém | só Worker |
 | eventos_produto | ninguém (só `app_system`) | só Worker (`app_system`) |
 | alertas_sistema | ninguém (só `app_system`) | só a rotina diária (`app_system`) |
+| registros_acesso | ninguém (só `app_system`) | login (Better Auth) e rotina diária (`app_system`) |
 
 Storage (`documentos`): inserir quando o primeiro segmento do caminho é uma conta em que o usuário pode anexar para aquele cliente; **sem select** para usuários comuns.
 
