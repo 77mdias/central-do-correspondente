@@ -113,7 +113,7 @@ rotasAssinatura.get("/contas/:contaId/assinatura", async (c) => {
 
 rotasAssinatura.post("/contas/:contaId/assinatura", async (c) => {
   const recusa = recusaCobranca(c.env);
-  if (recusa) return c.json({ erro: recusa }, recusa === "fornecedor_pendente" ? 409 : 503);
+  if (recusa) return c.json({ erro: recusa }, 503);
   const conta = await contaDoGestor(c).catch((e) => e as ErroRota);
   if (conta instanceof ErroRota) return c.json(conta.corpo, conta.status);
   const u = c.var.usuario!;

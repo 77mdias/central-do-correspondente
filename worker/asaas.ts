@@ -1,6 +1,5 @@
 import type { AssinaturaAsaas, FaturaAsaas } from "../src/regras/assinatura";
 import { urlAsaas } from "../src/regras/esquemas";
-import { FORNECEDOR } from "../src/regras/fornecedor";
 import type { Env } from "./env";
 
 // Cliente mínimo da API v3 do Asaas (ARQUITETURA §2). O `fetch` vem por injeção: testes e CI usam um dublê e
@@ -18,15 +17,10 @@ export type AssinaturaLida = AssinaturaAsaas & { id: string; customer: string; e
 const SANDBOX = "api-sandbox.asaas.com";
 const PRODUCAO = "api.asaas.com";
 
-/**
- * Cobrança real só na API de produção e só com o fornecedor preenchido (P-10). Fora disso, só o sandbox.
- * Devolve o motivo da recusa, ou null se pode cobrar.
- */
-export function recusaCobranca(env: Pick<Env, "ASAAS_API_URL">): "fornecedor_pendente" | "asaas_nao_configurado" | null {
+/** Cobra só na API do sandbox ou na de produção do Asaas; outro endereço é configuração errada. Null se pode cobrar. */
+export function recusaCobranca(env: Pick<Env, "ASAAS_API_URL">): "asaas_nao_configurado" | null {
   const host = URL.canParse(env.ASAAS_API_URL) ? new URL(env.ASAAS_API_URL).host : "";
-  if (host === SANDBOX) return null;
-  if (host === PRODUCAO) return FORNECEDOR.preenchido ? null : "fornecedor_pendente";
-  return "asaas_nao_configurado";
+  return host === SANDBOX || host === PRODUCAO ? null : "asaas_nao_configurado";
 }
 
 /** Link de fatura ou de estorno: só https em asaas.com ou subdomínio (o navegador nunca monta esse link). */

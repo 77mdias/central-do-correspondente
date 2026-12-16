@@ -7,12 +7,10 @@ import { LinhaFornecedor, ResumoContrato } from "@/componentes/ResumoContrato";
 import { textoRecusa } from "@/componentes/RecusaModoLeitura";
 import { chaves } from "@/consultas";
 import { type Assinatura, chaveAssinatura, type EscritorioConta } from "@/consultas-assinatura";
-import { FORNECEDOR } from "@/regras/fornecedor";
 import { ConteudoAssinatura, DialogoCancelar, DialogoTrocarPlano } from "./Assinatura";
 
 // Em Node, sem DOM: os estados são conferidos no HTML renderizado com os dados já no cache (cliques e foco em Assinatura.dialogos.test.tsx).
 
-afterEach(() => vi.unstubAllEnvs());
 
 const URL_FATURA = "https://www.asaas.com/i/abc";
 const base: Assinatura = {
@@ -45,7 +43,6 @@ function html(no: ReactNode, a: Assinatura = base, extra?: (q: QueryClient) => v
 const tela = (a: Partial<Assinatura>, e: Partial<EscritorioConta> = {}) => html(<ConteudoAssinatura escritorio={{ ...escritorio, ...e }} />, { ...base, ...a });
 
 test("o fornecedor (P-10) aparece no resumo do contrato e na linha de rodapé", () => {
-  expect(FORNECEDOR.preenchido).toBe(true);
   const resumo = html(<ResumoContrato plano="simples" />);
   expect(resumo).toContain("Resumo do contrato");
   expect(resumo).toContain("R$ 99,00 por mês (Simples)");
@@ -57,12 +54,10 @@ test("o fornecedor (P-10) aparece no resumo do contrato e na linha de rodapé", 
   expect(linha).toContain("Termos de uso");
 });
 
-test("A. aguardando pagamento no build de produção: resumo, botão de pagar e passo atual", () => {
-  vi.stubEnv("DEV", false); // com o fornecedor preenchido, a venda abre também no build de produção
+test("A. aguardando pagamento: resumo, botão de pagar e passo atual", () => {
   const h = tela({ status: "pendente", ultimaFatura: null, proximoVencimento: null }, { statusAssinatura: "pendente", ativa: false });
   expect(h).toContain("Falta pouco: pague a assinatura para liberar o escritório");
   expect(h).toContain("Resumo do contrato");
-  expect(h).not.toContain("A venda ainda não está aberta");
   expect(h).toContain("Pagar R$ 149,00");
   expect(h).toContain("Já paguei");
   expect(h).toContain('aria-current="step"');

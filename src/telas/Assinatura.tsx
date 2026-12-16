@@ -143,8 +143,6 @@ export function ConteudoAssinatura({ escritorio }: { escritorio: EscritorioConta
     setAviso(mensagem);
     return atualizar();
   };
-  // mesma regra do servidor (recusaCobranca): o sandbox do Asaas, usado em desenvolvimento, cobra sem o fornecedor
-  const vendaAberta = FORNECEDOR.preenchido || import.meta.env.DEV;
 
   return (
     <div className="flex max-w-[45rem] flex-col gap-6">
@@ -157,7 +155,6 @@ export function ConteudoAssinatura({ escritorio }: { escritorio: EscritorioConta
         <PassoPagamento
           a={a}
           escritorio={escritorio}
-          vendaAberta={vendaAberta}
           aoConfirmar={() =>
             concluir(
               <span className="flex flex-wrap items-center gap-3">
@@ -172,7 +169,7 @@ export function ConteudoAssinatura({ escritorio }: { escritorio: EscritorioConta
         />
       ) : (
         <>
-          <CartaoPlano a={a} estado={estado} escritorio={escritorio} vendaAberta={vendaAberta} abrir={setDialogo} aoAssinarDeNovo={() => void atualizar()} />
+          <CartaoPlano a={a} estado={estado} escritorio={escritorio} abrir={setDialogo} aoAssinarDeNovo={() => void atualizar()} />
           {a.ultimaFatura && ["ativa", "em_atraso", "suspensa", "agendado"].includes(estado) && <CartaoFatura fatura={a.ultimaFatura} estado={estado} />}
           {a.podeDesistir && a.primeiroPagamentoEm && (
             <Cartao className="flex flex-col items-start gap-3">
@@ -201,15 +198,13 @@ export function ConteudoAssinatura({ escritorio }: { escritorio: EscritorioConta
         </>
       )}
 
-      {FORNECEDOR.preenchido && (
-        <p className="text-sm text-texto-2">
-          Dúvidas sobre a cobrança? Escreva para{" "}
-          <a href={`mailto:${FORNECEDOR.emailContato}`} className="underline underline-offset-2">
-            {FORNECEDOR.emailContato}
-          </a>
-          .
-        </p>
-      )}
+      <p className="text-sm text-texto-2">
+        Dúvidas sobre a cobrança? Escreva para{" "}
+        <a href={`mailto:${FORNECEDOR.emailContato}`} className="underline underline-offset-2">
+          {FORNECEDOR.emailContato}
+        </a>
+        .
+      </p>
       <LinhaFornecedor />
 
       <DialogoTrocarPlano
@@ -280,13 +275,11 @@ export function ConteudoAssinatura({ escritorio }: { escritorio: EscritorioConta
 function PassoPagamento({
   a,
   escritorio,
-  vendaAberta,
   aoConfirmar,
   aoTrocarPlano,
 }: {
   a: DadosAssinatura;
   escritorio: EscritorioConta;
-  vendaAberta: boolean;
   aoConfirmar: () => void;
   aoTrocarPlano: () => void;
 }) {
@@ -341,45 +334,41 @@ function PassoPagamento({
         <p className="text-sm text-texto-2">Cartão de crédito · Pix · Boleto</p>
       </div>
       <ResumoContrato plano={a.plano} />
-      {!vendaAberta ? (
-        <Aviso tom="info">A venda ainda não está aberta. O pagamento fica disponível assim que os dados do fornecedor forem publicados.</Aviso>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {pagar.isError && (
-            <Aviso tom="erro" className="flex flex-col items-start gap-2">
-              {ERRO_ASAAS}
-              <Botao variante="secundario" onClick={() => pagar.mutate()}>
-                Tentar de novo
-              </Botao>
-            </Aviso>
-          )}
-          <div className="flex flex-col gap-2 sm:flex-row">
-            {url ? (
-              <LinkAsaas
-                url={url}
-                aoAbrir={() => {
-                  setEsperando(true);
-                  // já pagou antes: é a volta depois de um cancelamento
-                  registrar("fatura_aberta", { motivo: a.primeiroPagamentoEm ? "reativacao" : "primeira" }, contaId);
-                }}
-              >
-                Pagar {valor}
-              </LinkAsaas>
-            ) : (
-              <Botao carregando={pagar.isPending} onClick={() => pagar.mutate()}>
-                {pagar.isPending ? "Preparando o pagamento…" : `Pagar ${valor}`}
-              </Botao>
-            )}
-            <Botao variante="secundario" carregando={conferir.isPending} onClick={() => conferir.mutate()}>
-              Já paguei
+      <div className="flex flex-col gap-3">
+        {pagar.isError && (
+          <Aviso tom="erro" className="flex flex-col items-start gap-2">
+            {ERRO_ASAAS}
+            <Botao variante="secundario" onClick={() => pagar.mutate()}>
+              Tentar de novo
             </Botao>
-          </div>
-          {url && !esperando && <p className="text-sm text-texto-2">A página de pagamento do Asaas abre em nova aba.</p>}
-          <p className="text-sm text-texto-2">Pix e cartão liberam em poucos minutos. Boleto leva até 3 dias úteis depois de pago.</p>
-          {esperando && <Aviso tom="info">Assim que o Asaas confirmar o pagamento, esta tela muda sozinha.</Aviso>}
-          {semConfirmacao && <Aviso tom="atencao">{semConfirmacao}</Aviso>}
+          </Aviso>
+        )}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {url ? (
+            <LinkAsaas
+              url={url}
+              aoAbrir={() => {
+                setEsperando(true);
+                // já pagou antes: é a volta depois de um cancelamento
+                registrar("fatura_aberta", { motivo: a.primeiroPagamentoEm ? "reativacao" : "primeira" }, contaId);
+              }}
+            >
+              Pagar {valor}
+            </LinkAsaas>
+          ) : (
+            <Botao carregando={pagar.isPending} onClick={() => pagar.mutate()}>
+              {pagar.isPending ? "Preparando o pagamento…" : `Pagar ${valor}`}
+            </Botao>
+          )}
+          <Botao variante="secundario" carregando={conferir.isPending} onClick={() => conferir.mutate()}>
+            Já paguei
+          </Botao>
         </div>
-      )}
+        {url && !esperando && <p className="text-sm text-texto-2">A página de pagamento do Asaas abre em nova aba.</p>}
+        <p className="text-sm text-texto-2">Pix e cartão liberam em poucos minutos. Boleto leva até 3 dias úteis depois de pago.</p>
+        {esperando && <Aviso tom="info">Assim que o Asaas confirmar o pagamento, esta tela muda sozinha.</Aviso>}
+        {semConfirmacao && <Aviso tom="atencao">{semConfirmacao}</Aviso>}
+      </div>
       <div>
         <button
           type="button"
@@ -399,14 +388,12 @@ function CartaoPlano({
   a,
   estado,
   escritorio,
-  vendaAberta,
   abrir,
   aoAssinarDeNovo,
 }: {
   a: DadosAssinatura;
   estado: EstadoTela;
   escritorio: EscritorioConta;
-  vendaAberta: boolean;
   abrir: (d: Dialogos) => void;
   aoAssinarDeNovo: () => void;
 }) {
@@ -461,9 +448,9 @@ function CartaoPlano({
             Informar a conta da devolução
           </LinkAsaas>
         )}
-        {estado === "cortesia" && vendaAberta && <Botao onClick={() => abrir("ativar")}>Ativar assinatura agora</Botao>}
+        {estado === "cortesia" && <Botao onClick={() => abrir("ativar")}>Ativar assinatura agora</Botao>}
         {estado === "agendado" && <Botao onClick={() => abrir("retomar")}>Voltar a assinar</Botao>}
-        {estado === "cancelada" && vendaAberta && (
+        {estado === "cancelada" && (
           <Botao carregando={assinarDeNovo.isPending} onClick={() => assinarDeNovo.mutate()}>
             Assinar de novo
           </Botao>
