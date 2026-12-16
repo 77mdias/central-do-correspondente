@@ -1,6 +1,8 @@
 import { ErroApi } from "./api";
 import { chaves, clienteConsultas } from "./consultas";
 
+afterEach(() => vi.restoreAllMocks());
+
 const falhar = (erro: Error) =>
   clienteConsultas
     .getMutationCache()
@@ -15,5 +17,4 @@ test("mutação recusada com termos_pendentes relê /api/eu (abre a tela de novo
   reler.mockClear();
   await falhar(new ErroApi(502, "asaas_indisponivel"));
   expect(reler).not.toHaveBeenCalled();
-  reler.mockRestore();
 });
