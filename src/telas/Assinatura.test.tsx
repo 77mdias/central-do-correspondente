@@ -11,7 +11,6 @@ import { ConteudoAssinatura, DialogoCancelar, DialogoTrocarPlano } from "./Assin
 
 // Em Node, sem DOM: os estados são conferidos no HTML renderizado com os dados já no cache (cliques e foco em Assinatura.dialogos.test.tsx).
 
-
 const URL_FATURA = "https://www.asaas.com/i/abc";
 const base: Assinatura = {
   plano: "com_corretores",
