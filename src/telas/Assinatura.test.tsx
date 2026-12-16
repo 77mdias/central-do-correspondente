@@ -7,7 +7,7 @@ import { LinhaFornecedor, ResumoContrato } from "@/componentes/ResumoContrato";
 import { textoRecusa } from "@/componentes/RecusaModoLeitura";
 import { chaves } from "@/consultas";
 import { type Assinatura, chaveAssinatura, type EscritorioConta } from "@/consultas-assinatura";
-import { ConteudoAssinatura, DialogoCancelar, DialogoTrocarPlano } from "./Assinatura";
+import { ConteudoAssinatura, DialogoCancelar, DialogoTrocarPlano, erroPagamento } from "./Assinatura";
 
 // Em Node, sem DOM: os estados são conferidos no HTML renderizado com os dados já no cache (cliques e foco em Assinatura.dialogos.test.tsx).
 
@@ -60,6 +60,12 @@ test("A. aguardando pagamento: resumo, botão de pagar e passo atual", () => {
   expect(h).toContain("Pagar R$ 149,00");
   expect(h).toContain("Já paguei");
   expect(h).toContain('aria-current="step"');
+});
+
+test("erro ao pagar: termos pendentes têm texto próprio; o resto, o do Asaas", () => {
+  expect(erroPagamento(new ErroApi(409, "termos_pendentes"))).toBe("Os termos foram atualizados. Aceite a nova versão para continuar.");
+  expect(erroPagamento(new ErroApi(502, "asaas_indisponivel"))).toMatch(/sistema de pagamento/);
+  expect(erroPagamento(new Error("rede"))).toMatch(/sistema de pagamento/);
 });
 
 test("ativa: selo, vencimento, fatura em nova aba, trocar plano e cancelar à vista", () => {
