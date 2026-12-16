@@ -7,16 +7,11 @@ import { type Plano, PLANOS, TERMOS_VERSAO } from "@/regras/planos";
 
 const reais = (p: Plano) => formatarReais(PLANOS[p].precoCentavos);
 
-/** Linha do fornecedor (venda e Assinatura). Sem os dados da P-10, só os links: nunca mostra campo vazio. */
+/** Linha do fornecedor (venda e Assinatura), com os links dos termos. */
 export function LinhaFornecedor({ className }: { className?: string }) {
   return (
     <p className={cn("text-sm text-texto-2", className)}>
-      {FORNECEDOR.preenchido && (
-        <>
-          Vendido por {FORNECEDOR.razaoSocial} · CNPJ {FORNECEDOR.cnpj} · {FORNECEDOR.emailContato} ·{" "}
-        </>
-      )}
-      <Links />
+      Vendido por {FORNECEDOR.razaoSocial} · CNPJ {FORNECEDOR.cnpj} · {FORNECEDOR.emailContato} · <Links />
     </p>
   );
 }
@@ -47,11 +42,9 @@ export function ResumoContrato({ plano, recolhivel = false, className }: { plano
     : `${reais("com_corretores")} por mês (${PLANOS.com_corretores.nome}) ou ${reais("simples")} por mês (${PLANOS.simples.nome})`;
   const lista = (
     <ul className="flex flex-col gap-1.5 text-sm text-texto-2">
-      {FORNECEDOR.preenchido && (
-        <li>
-          <strong className="font-medium text-texto">Fornecedor:</strong> {FORNECEDOR.razaoSocial}, CNPJ {FORNECEDOR.cnpj}.
-        </li>
-      )}
+      <li>
+        <strong className="font-medium text-texto">Fornecedor:</strong> {FORNECEDOR.razaoSocial}, CNPJ {FORNECEDOR.cnpj}.
+      </li>
       <li>
         <strong className="font-medium text-texto">Valor:</strong> {valor}, cobrado todo mês no mesmo dia, até você cancelar.
       </li>

@@ -97,7 +97,7 @@ describe("pagar (POST …/assinatura, RF-70)", () => {
     expect(t.falso.chamadas).toHaveLength(0);
   });
 
-  test("API de produção com o fornecedor preenchido (P-10) cobra; host desconhecido recusa", async () => {
+  test("API de produção cobra; host desconhecido recusa com 503 asaas_nao_configurado", async () => {
     const t = await montar({ ASAAS_API_URL: "https://api.asaas.com/v3" });
     expect((await t.post()).status).toBe(200);
     expect(t.falso.chamadas.some((c) => c.metodo === "POST" && c.caminho.startsWith("/subscriptions"))).toBe(true);

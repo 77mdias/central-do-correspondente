@@ -101,7 +101,6 @@ Erros das rotas de assinatura (`{ erro }`, às vezes com mais campos):
 
 | Status | `erro` | Quando |
 |---|---|---|
-| 409 | `fornecedor_pendente` | API de produção do Asaas com `FORNECEDOR.preenchido: false` (`src/regras/fornecedor.ts`): nenhuma cobrança real |
 | 503 | `asaas_nao_configurado` | `ASAAS_API_URL` fora do sandbox e da produção, ou sem chave |
 | 502 | `asaas_indisponivel` | o Asaas falhou ou não respondeu; nada foi gravado |
 | 409 | `sem_assinatura` | cancelar ou desistir sem assinatura no Asaas |
@@ -241,7 +240,7 @@ Papel na LGPD: a correspondente é a **controladora** dos dados dos clientes del
 - Webhook, passo a passo (`worker/rotas/webhook-asaas.ts`): token errado → 401 sem tocar no banco; corpo validado por Zod; numa transação só: grava o id do evento (repetido → 200 `repetido`), acha a conta pelo `subscription` (sem conta → `sem_conta`), trava a linha, relê assinatura e faturas na API, confere id, `customer` e `externalReference` (divergente → `divergente`, nada muda) e aplica a situação (`aplicado` ou `sem_mudanca`). Evento fora de ordem não importa: vale o que a API diz agora. Erro na releitura → 500 e rollback (o Asaas reenvia). Log só com id, tipo, conta e resultado.
 - Fatura paga abaixo do menor plano é tratada como suspeita (não ativa a conta) e vai para o log.
 - Chamadas por conta e dia: reconciliação 2 (assinatura + faturas); cada evento do webhook 2; "Já paguei" até 2 a cada 30 s; abrir a tela Assinatura 2.
-- URL da API em `ASAAS_API_URL` (`vars`): sandbox fora da produção. O Worker recusa cobrança na API de produção enquanto o fornecedor não estiver preenchido (`fornecedor_pendente`). Chave e token do webhook são segredos (`docs/SEGREDOS.md`).
+- URL da API em `ASAAS_API_URL` (`vars`): sandbox fora da produção. Outro endereço é recusado com 503 `asaas_nao_configurado`. Chave e token do webhook são segredos (`docs/SEGREDOS.md`).
 
 ### WhatsApp
 - Só link `wa.me/55<ddd><número>?text=...`. Sem API oficial na v1.
