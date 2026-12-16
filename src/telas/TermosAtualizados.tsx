@@ -5,6 +5,7 @@ import { api } from "@/api";
 import { authCliente } from "@/auth-cliente";
 import { Aviso, Botao, TelaSimples } from "@/componentes/ui";
 import { chaves, sessaoProvavel } from "@/consultas";
+import { FORNECEDOR } from "@/regras/fornecedor";
 
 /**
  * RF-67: quem aceitou uma versão anterior dos termos aceita a atual antes de continuar.
@@ -28,10 +29,16 @@ export function TermosAtualizados() {
   return (
     <TelaSimples titulo="Termos atualizados">
       <p className="text-sm text-texto-2">
-        Publicamos a versão definitiva dos Termos de Uso e da Política de Privacidade, no lugar da versão provisória. Ela explica quem é
-        responsável pelos dados dos clientes, o que o corretor parceiro vê, por quanto tempo os documentos ficam guardados e onde os dados
-        ficam. Para continuar usando o app, leia e confirme o aceite.
+        Os Termos de Uso e a Política de Privacidade mudaram para a cobrança da assinatura. Leia e confirme o aceite para continuar. O que é
+        novo:
       </p>
+      <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-texto-2">
+        <li>Quem vende: {FORNECEDOR.razaoSocial}, CNPJ {FORNECEDOR.cnpj}. Cobrança mensal pelo Asaas (cartão, Pix ou boleto), sem fidelidade.</li>
+        <li>Com fatura vencida há mais de 7 dias, a conta fica só leitura. Depois de 90 dias em só leitura, ou 90 dias depois do fim de uma cortesia sem assinatura, ela é cancelada, com aviso por e-mail.</li>
+        <li>Depois do cancelamento, são 90 dias para exportar os dados; então eles são apagados.</li>
+        <li>Desistência com devolução integral em até 7 dias do primeiro pagamento.</li>
+        <li>Guardamos o IP e o horário de cada entrada por 6 meses (Marco Civil da Internet).</li>
+      </ul>
       <ul className="flex flex-col gap-1 text-sm">
         <li>
           <a href="/termos" target="_blank" rel="noreferrer" className="font-medium text-acento hover:underline">

@@ -206,8 +206,8 @@ export async function rotinaAssinaturas({ pool, asaas, s3, enviar, appUrl }: Dep
     pool.query("delete from contas_encerradas where excluida_em < hoje_br() - interval '5 years'"),
     pool.query("delete from eventos_produto where criado_em < now() - interval '13 months'"),
     pool.query("delete from registros_acesso where criado_em < now() - interval '6 months'"),
-    pool.query(`delete from "rateLimit" where "lastRequest" < $1`, [Date.now() - 86_400_000]),
   ]);
-  r.apagadosAntigos = antigos.slice(0, 4).reduce((n, a) => n + (a.rowCount ?? 0), 0);
+  await pool.query(`delete from "rateLimit" where "lastRequest" < $1`, [Date.now() - 86_400_000]);
+  r.apagadosAntigos = antigos.reduce((n, a) => n + (a.rowCount ?? 0), 0);
   return r;
 }

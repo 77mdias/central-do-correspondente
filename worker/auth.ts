@@ -90,9 +90,11 @@ export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, syst
     databaseHooks: {
       session: {
         create: {
-          after: async (s) => {
+          after: async (s, ctx) => {
+            // o IP inteiro do cabeçalho: o s.ipAddress do Better Auth corta o IPv6 em /64 (bom para o limite, não para o registro)
+            const ip = ctx?.request?.headers.get("cf-connecting-ip") ?? ctx?.headers?.get("cf-connecting-ip") ?? s.ipAddress;
             await system
-              .query("insert into registros_acesso (usuario_id, ip) values ($1, $2)", [s.userId, s.ipAddress?.slice(0, 64) || null])
+              .query("insert into registros_acesso (usuario_id, ip) values ($1, $2)", [s.userId, ip?.slice(0, 64) || null])
               .catch((e) => registrarErro("registro de acesso não gravado", e));
           },
         },

@@ -84,6 +84,16 @@ describe("conversão em cancelada (§3.7)", () => {
     expect(situacao(suspensa, { termosVersaoGestor: V2, hoje: "2027-01-30", ativaAte: "2026-10-31" }).convertida).toBe(true); // 90 dias
   });
 
+  test("os 90 dias contam no máximo desde o aceite dos termos v2", () => {
+    // em modo leitura desde 2026-09-22, mas o gestor só aceitou a v2 em 2026-12-16: converte em 2027-03-16
+    const aceite = { termosVersaoGestor: V2, termosAceitosEmGestor: "2026-12-16" };
+    expect(situacao(suspensa, { ...aceite, hoje: "2026-12-21" }).status).toBe("suspensa");
+    expect(situacao(suspensa, { ...aceite, hoje: "2027-03-15" }).status).toBe("suspensa");
+    expect(situacao(suspensa, { ...aceite, hoje: "2027-03-16" }).convertida).toBe(true);
+    const cortesia = { assinatura: null, faturas: [], acessoAte: null, ativaAte: "2026-06-30", ...aceite };
+    expect(situacaoAssinatura({ ...cortesia, hoje: "2026-12-17" }).convertida).toBeUndefined();
+  });
+
   test("ativa, em atraso e pendente com assinatura não convertem", () => {
     expect(situacao([paga], { termosVersaoGestor: V2, hoje: "2027-12-01" }).status).toBe("ativa");
     expect(situacao([], { termosVersaoGestor: V2, hoje: "2027-12-01" }).status).toBe("pendente");

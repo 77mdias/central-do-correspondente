@@ -55,7 +55,9 @@ const conta = (id: string) =>
             exclusao_em(id)::text as exclusao from contas where id = $1`,
     [id],
   );
-const termosV2 = (usuario: string) => poolOwner.query(`update "user" set "termosVersao" = '2026-12-v2' where id = $1`, [usuario]);
+// aceite antigo: os 90 dias da conversão não ficam presos à data do aceite (ver o teste "aceite recente")
+const termosV2 = (usuario: string, aceitoHaDias = 365) =>
+  poolOwner.query(`update "user" set "termosVersao" = '2026-12-v2', "termosAceitosEm" = now() - make_interval(days => $2) where id = $1`, [usuario, aceitoHaDias]);
 
 describe("reconciliação", () => {
   test("RN-16: no 7º dia em_atraso, no 8º suspensa, sem depender do webhook", async () => {
@@ -104,6 +106,15 @@ describe("conversão em cancelada (90 dias, termos v2)", () => {
     expect(emails[0]).toMatchObject({ para: "gb@b.com" });
     expect(emails[0]!.assunto).toMatch(/cancelada/);
     expect(emails[0]!.texto).toContain(`/e/${s.contaB}/assinatura`);
+  });
+
+  test("aceite recente: suspensa há 200 dias só converte 90 dias depois do aceite da v2", async () => {
+    await termosV2(s.gB, 10);
+    const sub = await comAssinatura(s.contaB);
+    vencida(sub, 200);
+    await rodar();
+    expect((await conta(s.contaB)).s).toBe("suspensa");
+    expect(sub.deleted).toBe(false);
   });
 
   test("gestor ainda nos termos v1 não converte", async () => {

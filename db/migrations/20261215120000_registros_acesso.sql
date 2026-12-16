@@ -1,5 +1,5 @@
 -- migrate:up
--- Registros de acesso (Marco Civil da Internet, art. 15; Política de Privacidade v2 §7): uma linha por sessão
+-- Registros de acesso (Marco Civil da Internet, art. 15; Política de Privacidade v2 §6): uma linha por sessão
 -- criada (login), com IP e horário, guardada por 6 meses e apagada pela rotina diária. Sem chave estrangeira de
 -- propósito: o registro precisa durar os 6 meses mesmo se a conta do usuário for excluída antes.
 create table registros_acesso (
