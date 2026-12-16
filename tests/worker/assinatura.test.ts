@@ -88,14 +88,13 @@ describe("pagar (POST …/assinatura, RF-70)", () => {
     expect(t.falso.chamadas).toHaveLength(0);
   });
 
-  test("API de produção com o fornecedor ainda não preenchido: recusa a cobrança real", async () => {
+  test("API de produção com o fornecedor preenchido (P-10) cobra; host desconhecido recusa", async () => {
     const t = await montar({ ASAAS_API_URL: "https://api.asaas.com/v3" });
-    const r = await t.post();
-    expect(r.status).toBe(409);
-    expect(await r.json()).toEqual({ erro: "fornecedor_pendente" });
+    expect((await t.post()).status).not.toBe(409);
+    expect(t.falso.chamadas.some((c) => c.metodo === "POST" && c.caminho.startsWith("/subscriptions"))).toBe(true);
     const u = await montar({ ASAAS_API_URL: "https://outro.exemplo.com/v3" });
     expect((await u.post()).status).toBe(503);
-    expect(t.falso.chamadas).toHaveLength(0);
+    expect(u.falso.chamadas).toHaveLength(0);
   });
 
   test("Asaas fora: 502 e nada gravado", async () => {

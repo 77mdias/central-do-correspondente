@@ -44,34 +44,28 @@ function html(no: ReactNode, a: Assinatura = base, extra?: (q: QueryClient) => v
 }
 const tela = (a: Partial<Assinatura>, e: Partial<EscritorioConta> = {}) => html(<ConteudoAssinatura escritorio={{ ...escritorio, ...e }} />, { ...base, ...a });
 
-test("o fornecedor ainda não preenchido (P-10) não aparece em lugar nenhum", () => {
-  expect(FORNECEDOR.preenchido).toBe(false);
+test("o fornecedor (P-10) aparece no resumo do contrato e na linha de rodapé", () => {
+  expect(FORNECEDOR.preenchido).toBe(true);
   const resumo = html(<ResumoContrato plano="simples" />);
   expect(resumo).toContain("Resumo do contrato");
   expect(resumo).toContain("R$ 99,00 por mês (Simples)");
-  expect(resumo).not.toContain("Fornecedor:");
-  expect(resumo).not.toContain("A PREENCHER");
+  expect(resumo).toContain("Fornecedor:");
+  expect(resumo).toContain("61.750.284 WILLIAM HENRIQUE MOREIRA DIAS, CNPJ 61.750.284/0001-28");
+  expect(resumo).toContain("versão 2026-12-v2");
   const linha = html(<LinhaFornecedor />);
-  expect(linha).not.toContain("Vendido por");
+  expect(linha).toContain("Vendido por 61.750.284 WILLIAM HENRIQUE MOREIRA DIAS");
   expect(linha).toContain("Termos de uso");
 });
 
-test("A. aguardando pagamento sem venda aberta: resumo e aviso, sem botão de pagar", () => {
-  vi.stubEnv("DEV", false); // build de produção: sem o fornecedor, o Asaas de produção recusa (fornecedor_pendente)
+test("A. aguardando pagamento no build de produção: resumo, botão de pagar e passo atual", () => {
+  vi.stubEnv("DEV", false); // com o fornecedor preenchido, a venda abre também no build de produção
   const h = tela({ status: "pendente", ultimaFatura: null, proximoVencimento: null }, { statusAssinatura: "pendente", ativa: false });
   expect(h).toContain("Falta pouco: pague a assinatura para liberar o escritório");
   expect(h).toContain("Resumo do contrato");
-  expect(h).toContain("A venda ainda não está aberta");
-  expect(h).not.toContain("Pagar R$");
-  expect(h).not.toContain("Já paguei");
-  expect(h).toContain('aria-current="step"');
-});
-
-test("A. em desenvolvimento (sandbox do Asaas) o pagamento abre mesmo sem o fornecedor", () => {
-  const h = tela({ status: "pendente", ultimaFatura: null, proximoVencimento: null }, { statusAssinatura: "pendente", ativa: false });
   expect(h).not.toContain("A venda ainda não está aberta");
   expect(h).toContain("Pagar R$ 149,00");
   expect(h).toContain("Já paguei");
+  expect(h).toContain('aria-current="step"');
 });
 
 test("ativa: selo, vencimento, fatura em nova aba, trocar plano e cancelar à vista", () => {

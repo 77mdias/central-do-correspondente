@@ -230,6 +230,15 @@ test("retenção: eventos de produto com mais de 13 meses saem (M-9)", async () 
   expect((await poolOwner.query("select nome from eventos_produto where nome like 'evento_%'")).rows).toEqual([{ nome: "evento_novo" }]);
 });
 
+test("retenção: registros de acesso com mais de 6 meses saem (Marco Civil, art. 15)", async () => {
+  await poolOwner.query(
+    `insert into registros_acesso (usuario_id, ip, criado_em) values
+       (gen_random_uuid(), '203.0.113.1', now() - interval '6 months 1 day'), (gen_random_uuid(), '203.0.113.2', now() - interval '5 months')`,
+  );
+  expect((await rodar()).apagadosAntigos).toBe(1);
+  expect((await poolOwner.query("select ip from registros_acesso where ip like '203.0.113.%'")).rows).toEqual([{ ip: "203.0.113.2" }]);
+});
+
 describe("alerta de volume da telemetria (T-1)", () => {
   /** n eventos ao meio-dia de ontem (Brasília); anônimos sem conta. */
   const eventosOntem = (n: number, conta: string | null) =>
