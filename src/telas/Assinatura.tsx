@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { Link, useOutletContext } from "react-router";
 import { api, ErroApi } from "@/api";
 import { OssosFormulario } from "@/componentes/Esqueleto";
@@ -16,6 +16,7 @@ import {
   esquemaCancelado,
   esquemaDesistencia,
   esquemaFaturaUrl,
+  FORMAS_PAGAMENTO,
   esquemaPlanoTrocado,
   esquemaStatusAssinatura,
 } from "@/regras/esquemas";
@@ -110,6 +111,7 @@ export function ConteudoAssinatura({ escritorio }: { escritorio: EscritorioConta
   const atualizar = () =>
     Promise.all([consultas.invalidateQueries({ queryKey: chaveAssinatura(contaId) }), consultas.invalidateQueries({ queryKey: chaves.eu })]);
   useEffect(() => registrar("assinatura_tela_aberta", {}, contaId), [contaId]);
+  const [formaAtivar, setFormaAtivar] = useState<FormaPagamento>("cartao");
 
   const cabecalho = (
     <div className="flex flex-col gap-4">
@@ -266,11 +268,37 @@ export function ConteudoAssinatura({ escritorio }: { escritorio: EscritorioConta
         }
         confirmar="Ativar assinatura"
         erro={erroPagamento}
-        acao={() => chamarAssinatura(esquemaFaturaUrl, `/api/contas/${contaId}/assinatura`, { method: "POST" })}
+        acao={() => chamarAssinatura(esquemaFaturaUrl, `/api/contas/${contaId}/assinatura`, { body: { forma: formaAtivar } })}
         aoFechar={fechar}
         aoConcluir={() => concluir("Assinatura ativada. Nada é cobrado até o fim da cortesia.")}
-      />
+      >
+        <EscolhaForma forma={formaAtivar} aoMudar={setFormaAtivar} />
+      </DialogoConfirmar>
     </div>
+  );
+}
+
+type FormaPagamento = (typeof FORMAS_PAGAMENTO)[number];
+
+/** Cartão ou Pix (D-44: sem boleto). A forma vai para a assinatura e para a fatura em aberto no Asaas. */
+function EscolhaForma({ forma, aoMudar }: { forma: FormaPagamento; aoMudar: (f: FormaPagamento) => void }) {
+  const nome = useId();
+  const opcoes: { valor: FormaPagamento; rotulo: string; dica: string }[] = [
+    { valor: "cartao", rotulo: "Cartão de crédito", dica: "cobrado sozinho todo mês" },
+    { valor: "pix", rotulo: "Pix", dica: "uma fatura com QR Code a cada mês" },
+  ];
+  return (
+    <fieldset className="flex flex-col gap-1">
+      <legend className="mb-1 text-sm font-medium text-texto">Forma de pagamento</legend>
+      {opcoes.map((o) => (
+        <label key={o.valor} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-texto">
+          <input type="radio" name={nome} value={o.valor} checked={forma === o.valor} onChange={() => aoMudar(o.valor)} className="size-5 accent-acento" />
+          <span>
+            {o.rotulo} <span className="text-texto-2">· {o.dica}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -287,7 +315,9 @@ function PassoPagamento({
   aoTrocarPlano: () => void;
 }) {
   const contaId = escritorio.contaId;
-  const [url, setUrl] = useState(a.ultimaFatura?.url);
+  // sem link guardado: o pagamento sempre passa pelo pedido, que acerta a forma escolhida na fatura em aberto (D-44)
+  const [url, setUrl] = useState<string | undefined>(undefined);
+  const [forma, setForma] = useState<FormaPagamento>(a.ultimaFatura?.forma ?? "cartao");
   const [esperando, setEsperando] = useState(false);
   const [semConfirmacao, setSemConfirmacao] = useState("");
   useEffect(() => registrar("pagamento_passo_exibido", { plano: a.plano }, contaId), []); // eslint-disable-line react-hooks/exhaustive-deps -- uma vez por passo aberto
@@ -300,7 +330,7 @@ function PassoPagamento({
   }, [status]); // eslint-disable-line react-hooks/exhaustive-deps -- só quando o status muda
 
   const pagar = useMutation({
-    mutationFn: () => chamarAssinatura(esquemaFaturaUrl, `/api/contas/${contaId}/assinatura`, { method: "POST" }),
+    mutationFn: () => chamarAssinatura(esquemaFaturaUrl, `/api/contas/${contaId}/assinatura`, { body: { forma } }),
     onSuccess: (r) => setUrl(r.faturaUrl),
   });
   const conferir = useMutation({
@@ -334,10 +364,16 @@ function PassoPagamento({
         <p className="text-sm text-texto">
           Plano {PLANOS[a.plano].nome} · <span className="font-mono-tabular">{valor}</span> por mês
         </p>
-        <p className="text-sm text-texto-2">Cartão de crédito · Pix</p>
       </div>
       <ResumoContrato plano={a.plano} />
       <div className="flex flex-col gap-3">
+        <EscolhaForma
+          forma={forma}
+          aoMudar={(f) => {
+            setForma(f);
+            setUrl(undefined); // o link pedido valia para a outra forma
+          }}
+        />
         {pagar.isError && (
           <Aviso tom="erro" className="flex flex-col items-start gap-2">
             {erroPagamento(pagar.error)}
@@ -401,7 +437,8 @@ function CartaoPlano({
   aoAssinarDeNovo: () => void;
 }) {
   const assinarDeNovo = useMutation({
-    mutationFn: () => chamarAssinatura(esquemaFaturaUrl, `/api/contas/${escritorio.contaId}/assinatura`, { method: "POST" }),
+    // a forma se acerta no passo de pagamento, que aparece logo depois (pendente)
+    mutationFn: () => chamarAssinatura(esquemaFaturaUrl, `/api/contas/${escritorio.contaId}/assinatura`, { body: { forma: "cartao" } }),
     onSuccess: aoAssinarDeNovo, // a conta volta a pendente: a tela vai para o passo de pagamento
   });
   const selo = SELO[estado];
@@ -709,11 +746,13 @@ function DialogoConfirmar<T>({
   acao,
   aoFechar,
   aoConcluir,
+  children,
 }: {
   aberto: boolean;
   titulo: string;
   texto: string;
   confirmar: string;
+  children?: ReactNode;
   /** Texto do erro, fixo ou a partir do erro da API. */
   erro: string | ((e: unknown) => string);
   acao: () => Promise<T>;
@@ -743,6 +782,7 @@ function DialogoConfirmar<T>({
       }
     >
       <p>{texto}</p>
+      {children}
       {m.isError && <Aviso tom="erro">{typeof erro === "function" ? erro(m.error) : erro}</Aviso>}
     </Dialogo>
   );
