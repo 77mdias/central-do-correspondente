@@ -45,7 +45,8 @@ test("conta ativa: e-mail a gestor e funcionária (nunca corretor), push nos apa
   expect(d.pushes).toEqual([
     {
       inscricao: { endpoint: `https://push.exemplo.com/${s.gA}`, keys: { p256dh: "p", auth: "a" } },
-      mensagem: { titulo: "3 cobranças para hoje", corpo: "Toque para abrir Cobrar hoje.", url: `/e/${s.contaA}/cobrar?origem=push`, tag: s.contaA.replace(/-/g, "") },
+      // o tópico é um hash do escritório: identifica sem mandar o id em claro ao serviço de push
+      mensagem: { titulo: "3 cobranças para hoje", corpo: "Toque para abrir Cobrar hoje.", url: `/e/${s.contaA}/cobrar?origem=push`, tag: expect.stringMatching(/^[0-9a-f]{32}$/) },
     },
   ]);
   expect(r).toMatchObject({ contas: 3, comCobranca: 2, push: 1, emails: 3, expiradas: 0, falhas: 0 });
@@ -84,6 +85,20 @@ test("e-mail desligado pelo membro não sai; o push continua", async () => {
   await d.rodar();
   expect(para(d.emails)).toEqual(["fa@a.com", "gb@b.com"]);
   expect(d.pushes).toHaveLength(1);
+});
+
+test("push que falha não impede o e-mail, e a telemetria do push conta pessoas, não aparelhos", async () => {
+  await inscrever(s.gA, "https://push.exemplo.com/a1");
+  await inscrever(s.gA, "https://push.exemplo.com/a2");
+  const falha = dubles("falhou");
+  const r = await falha.rodar();
+  expect(r.falhas).toBe(2);
+  expect(para(falha.emails)).toContain("ga@a.com");
+  await poolOwner.query("update contas set ultimo_lembrete_em = null");
+  await poolOwner.query("delete from eventos_produto");
+  await dubles().rodar();
+  const push = await poolOwner.query("select count(*)::int as n from eventos_produto where nome = 'lembrete_enviado' and props->>'canal' = 'push'");
+  expect(push.rows[0]).toEqual({ n: 1 }); // 2 aparelhos da gestora, 1 evento
 });
 
 test("inscrição expirada (404/410) é apagada", async () => {

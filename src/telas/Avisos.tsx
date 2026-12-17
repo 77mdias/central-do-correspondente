@@ -6,7 +6,6 @@ import { Aviso, Botao, Cartao } from "@/componentes/ui";
 import { useEu } from "@/consultas";
 import { ativarPush, desativarPush, type EstadoPush, estadoPush } from "@/push";
 import { esquemaPreferencias, esquemaTestePush } from "@/regras/esquemas";
-import { registrar } from "@/telemetria";
 import type { EscritorioResumo } from "@/tipos-api";
 
 /** Textos dos estados do push neste aparelho (DESIGN_SPEC §5.5). */
@@ -29,7 +28,7 @@ export function Avisos() {
   const eu = useEu();
   const qc = useQueryClient();
   const [estado, setEstado] = useState<EstadoPush | null>(null);
-  const [erroPush, setErroPush] = useState(false);
+  const [erroPush, setErroPush] = useState<"ativar" | "desativar" | null>(null);
   const [confirmarDesligar, setConfirmarDesligar] = useState(false);
 
   useEffect(() => {
@@ -49,18 +48,16 @@ export function Avisos() {
   });
   const ativar = useMutation({
     mutationFn: ativarPush,
-    onMutate: () => setErroPush(false),
-    onSuccess: (e) => {
-      setEstado(e);
-      registrar("push_resposta", { resultado: e === "ativado" ? "ativado" : e === "negado" ? "negado" : "dispensado" }, conta);
-    },
-    onError: () => setErroPush(true),
+    onMutate: () => setErroPush(null),
+    onSuccess: setEstado,
+    onError: () => setErroPush("ativar"),
   });
   const desativar = useMutation({
     mutationFn: desativarPush,
-    onMutate: () => setErroPush(false),
-    onSuccess: () => setEstado("desativado"),
-    onError: () => setErroPush(true),
+    onMutate: () => setErroPush(null),
+    // o navegador cancela mesmo com o servidor fora (desativarPush): este aparelho já não recebe
+    onSettled: () => setEstado("desativado"),
+    onError: () => setErroPush("desativar"),
   });
   const teste = useMutation({ mutationFn: async () => esquemaTestePush.parse(await api("/api/push/teste", { method: "POST" })) });
 
@@ -84,11 +81,14 @@ export function Avisos() {
         <p className="text-sm text-texto-2" aria-live="polite">
           {estado === null ? "Conferindo…" : ativar.isPending ? "Ativando…" : TEXTO_ESTADO[estado]}
         </p>
-        {erroPush && <Aviso tom="erro">Não conseguimos ativar agora. Tente de novo.</Aviso>}
+        {erroPush === "ativar" && <Aviso tom="erro">Não conseguimos ativar agora. Tente de novo.</Aviso>}
+        {erroPush === "desativar" && (
+          <Aviso tom="atencao">Este aparelho já não recebe a notificação. Não conseguimos avisar o servidor agora; ele se acerta sozinho no próximo envio.</Aviso>
+        )}
         <div className="flex flex-wrap gap-2">
-          {(estado === "desativado" || (erroPush && estado !== "ativado")) && (
+          {estado === "desativado" && (
             <Botao carregando={ativar.isPending} disabled={ocupado} onClick={() => ativar.mutate()}>
-              {erroPush ? "Tentar de novo" : "Ativar"}
+              {erroPush === "ativar" ? "Tentar de novo" : "Ativar"}
             </Botao>
           )}
           {estado === "negado" && (

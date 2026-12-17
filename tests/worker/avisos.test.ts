@@ -4,7 +4,7 @@ import { appDeTeste, gestorComEscritorio } from "./ajudantes";
 
 // Avisos (RF-35, D-45): inscrição de push do aparelho e preferência do e-mail diário, por membro.
 
-const inscricao = (n: string) => ({ endpoint: `https://push.exemplo.com/${n}-${Math.random().toString(36).slice(2)}`, keys: { p256dh: "chave-p256dh", auth: "chave-auth" } });
+const inscricao = (n: string) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${n}-${Math.random().toString(36).slice(2)}`, keys: { p256dh: "chave-p256dh", auth: "chave-auth" } });
 
 test("inscrever guarda o aparelho para a pessoa da sessão; remover apaga só a própria", async () => {
   const { req } = appDeTeste();
@@ -27,7 +27,12 @@ test("inscrição recusada: sem sessão 401, endpoint que não é https 400", as
   const { req } = appDeTeste();
   expect((await req("/api/push/inscrever", { body: inscricao("x") })).status).toBe(401);
   const g = await gestorComEscritorio(req);
-  expect((await req("/api/push/inscrever", { body: { ...inscricao("x"), endpoint: "http://push.exemplo.com/x" }, cookie: g.cookie })).status).toBe(400);
+  expect((await req("/api/push/inscrever", { body: { ...inscricao("x"), endpoint: "http://fcm.googleapis.com/x" }, cookie: g.cookie })).status).toBe(400);
+  // só os serviços de push dos navegadores: o Worker nunca manda pedido para uma URL qualquer (Sentinel, #60)
+  for (const endpoint of ["https://exemplo.com/push", "https://fcm.googleapis.com.evil.com/x", "https://evil.com/?h=push.apple.com"])
+    expect((await req("/api/push/inscrever", { body: { ...inscricao("x"), endpoint }, cookie: g.cookie })).status, endpoint).toBe(400);
+  for (const endpoint of ["https://updates.push.services.mozilla.com/wpush/v2/x", "https://web.push.apple.com/x", "https://wns2-par02p.notify.windows.com/w/?token=x"])
+    expect((await req("/api/push/inscrever", { body: { ...inscricao("x"), endpoint }, cookie: g.cookie })).status, endpoint).toBe(204);
 });
 
 test("no máximo 10 aparelhos por pessoa: o mais antigo sai", async () => {

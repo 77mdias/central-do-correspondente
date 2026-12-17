@@ -59,7 +59,7 @@ export function ConvitePush({ contaId }: { contaId: string }) {
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-borda bg-superficie p-4 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-texto">Receba às 8h a lista de quem cobrar, sem abrir o app.</p>
+      <p className="text-sm text-texto">Receba às 8h quantas cobranças há para hoje, sem abrir o app.</p>
       <div className="flex shrink-0 flex-wrap gap-2">
         <Botao carregando={ativando} onClick={() => void ativar()}>
           Ativar aviso no celular
@@ -80,7 +80,13 @@ export function useLembreteAberto(contaId: string) {
     const origem = busca.get("origem");
     if (origem !== "push" && origem !== "email") return;
     registrar("lembrete_aberto", { canal: origem }, contaId);
-    busca.delete("origem");
-    setBusca(busca, { replace: true });
+    setBusca(
+      (atual) => {
+        const nova = new URLSearchParams(atual);
+        nova.delete("origem");
+        return nova;
+      },
+      { replace: true },
+    );
   }, [busca, setBusca, contaId]);
 }

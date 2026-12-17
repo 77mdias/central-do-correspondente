@@ -248,9 +248,19 @@ export const esquemaCortesia = z
   .strict()
   .refine((o) => Object.keys(o).length > 0, "Nada para salvar");
 
+/**
+ * Serviços de push dos navegadores (Chrome, Edge, Firefox, Safari): o Worker só manda pedido para eles, nunca para
+ * uma URL qualquer de quem se cadastrou (parecer do Sentinel no #60).
+ */
+const SERVICOS_PUSH = /^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*notify\.windows\.com|([a-z0-9-]+\.)*push\.apple\.com)$/;
+const endpointPush = z
+  .url({ protocol: /^https$/ })
+  .max(2000)
+  .refine((u) => SERVICOS_PUSH.test(new URL(u).hostname), "Serviço de push desconhecido");
+
 /** Lembrete diário: inscrição de push deste aparelho (formato do PushSubscription.toJSON()). */
 export const esquemaInscricaoPush = z.object({
-  endpoint: z.url({ protocol: /^https$/ }).max(2000),
+  endpoint: endpointPush,
   keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
 });
 export const esquemaRemoverPush = z.object({ endpoint: z.url({ protocol: /^https$/ }).max(2000) });

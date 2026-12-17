@@ -26,7 +26,8 @@ export function criarEnvioPush(env: Pick<Env, "VAPID_PRIVATE_KEY" | "VAPID_PUBLI
       { endpoint: inscricao.endpoint, expirationTime: null, keys: inscricao.keys },
       vapid,
     );
-    const r = await f(inscricao.endpoint, pedido);
+    // serviço de push lento não segura o laço do cron: 10 s e desiste (conta como falha)
+    const r = await f(inscricao.endpoint, { ...pedido, signal: AbortSignal.timeout(10_000) });
     if (r.status === 404 || r.status === 410) return "expirada";
     return r.ok ? "enviado" : "falhou";
   };

@@ -9,8 +9,14 @@ self.addEventListener("push", (evento) => {
     m = {};
   }
   const titulo = typeof m.titulo === "string" ? m.titulo : "Central do Correspondente";
-  // só caminho interno: a notificação nunca abre outro site
-  const url = typeof m.url === "string" && m.url.startsWith("/") && !m.url.startsWith("//") ? m.url : "/";
+  // só caminho interno: a notificação nunca abre outro site (a URL é resolvida e a origem conferida)
+  let url = "/";
+  try {
+    const u = new URL(typeof m.url === "string" ? m.url : "/", self.location.origin);
+    if (u.origin === self.location.origin) url = u.pathname + u.search;
+  } catch {
+    url = "/";
+  }
   evento.waitUntil(
     self.registration.showNotification(titulo, {
       body: typeof m.corpo === "string" ? m.corpo : "",

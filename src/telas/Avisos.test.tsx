@@ -12,10 +12,11 @@ import { Avisos, TEXTO_ESTADO } from "./Avisos";
 
 let estado: EstadoPush = "desativado";
 const ativarPush = vi.fn(async (): Promise<EstadoPush> => "ativado");
+const desativarPush = vi.fn(async () => undefined);
 vi.mock("@/push", () => ({
   estadoPush: async () => estado,
   ativarPush: () => ativarPush(),
-  desativarPush: async () => undefined,
+  desativarPush: () => desativarPush(),
 }));
 
 type Chamada = { metodo: string; caminho: string; corpo: unknown };
@@ -92,4 +93,23 @@ test("e-mail diário: interruptor com o e-mail da pessoa; desligar pede confirma
 test("conta em modo leitura: avisa que o lembrete fica parado", async () => {
   montar({ ...escritorio, statusAssinatura: "suspensa", ativa: false });
   expect(await screen.findByText(/o lembrete fica parado/)).toBeTruthy();
+});
+
+test("permissão negada: explica como liberar e oferece conferir de novo", async () => {
+  estado = "negado";
+  const u = montar();
+  expect(await screen.findByText(/notificações estão bloqueadas/)).toBeTruthy();
+  estado = "ativado";
+  await u.click(screen.getByRole("button", { name: "Já liberei, conferir" }));
+  expect(await screen.findByText(TEXTO_ESTADO.ativado)).toBeTruthy();
+});
+
+test("desativar com o servidor fora: o aparelho para de receber e a tela diz isso, sem falar em ativar", async () => {
+  estado = "ativado";
+  desativarPush.mockRejectedValueOnce(new Error("sem rede"));
+  const u = montar();
+  await u.click(await screen.findByRole("button", { name: "Desativar" }));
+  expect(await screen.findByText(/Este aparelho já não recebe a notificação/)).toBeTruthy();
+  expect(screen.getByText(TEXTO_ESTADO.desativado)).toBeTruthy();
+  expect(screen.queryByText(/Não conseguimos ativar/)).toBeNull();
 });

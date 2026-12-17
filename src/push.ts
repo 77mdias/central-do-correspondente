@@ -20,15 +20,6 @@ async function registro(): Promise<ServiceWorkerRegistration> {
   return (await navigator.serviceWorker.getRegistration("/")) ?? navigator.serviceWorker.register("/sw.js", { scope: "/" });
 }
 
-export async function estadoPush(): Promise<EstadoPush> {
-  const sem = suportado();
-  if (sem) return sem;
-  if (Notification.permission === "denied") return "negado";
-  const reg = await navigator.serviceWorker.getRegistration("/");
-  const inscricao = await reg?.pushManager.getSubscription();
-  return inscricao && Notification.permission === "granted" ? "ativado" : "desativado";
-}
-
 /** chave VAPID pública (base64url) → bytes para o `applicationServerKey`. */
 function bytesDaChave(base64url: string): Uint8Array<ArrayBuffer> {
   const b64 = (base64url + "=".repeat((4 - (base64url.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
@@ -38,31 +29,77 @@ function bytesDaChave(base64url: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+const mesmaChave = (s: PushSubscription, chave: Uint8Array) => {
+  const atual = s.options.applicationServerKey ? new Uint8Array(s.options.applicationServerKey) : null;
+  return !!atual && atual.length === chave.length && atual.every((b, i) => b === chave[i]);
+};
+
+async function chaveAtual(): Promise<Uint8Array<ArrayBuffer>> {
+  const { chave } = esquemaChavePush.parse(await api("/api/push/chave"));
+  if (!chave) throw new Error("push sem chave VAPID");
+  return bytesDaChave(chave);
+}
+
+const guardar = (s: PushSubscription) => {
+  const json = s.toJSON();
+  return api("/api/push/inscrever", { body: { endpoint: json.endpoint, keys: json.keys } });
+};
+
+/**
+ * Estado do push neste aparelho. Se o navegador está inscrito, confere a chave (par VAPID trocado: a inscrição antiga
+ * nunca entrega, então é cancelada) e reenvia a inscrição ao servidor em silêncio: cobre o envio que falhou na
+ * ativação e o aparelho que passou para outra pessoa da mesma conta (o servidor guarda pelo id da sessão).
+ */
+export async function estadoPush(): Promise<EstadoPush> {
+  const sem = suportado();
+  if (sem) return sem;
+  if (Notification.permission === "denied") return "negado";
+  const reg = await navigator.serviceWorker.getRegistration("/");
+  const inscricao = await reg?.pushManager.getSubscription();
+  if (!inscricao || Notification.permission !== "granted") return "desativado";
+  try {
+    if (!mesmaChave(inscricao, await chaveAtual())) {
+      await inscricao.unsubscribe();
+      return "desativado";
+    }
+    await guardar(inscricao);
+  } catch {
+    // sem rede agora: o estado do navegador vale; a próxima abertura tenta de novo
+  }
+  return "ativado";
+}
+
 /** Pede a permissão, inscreve o aparelho e guarda a inscrição no servidor. Devolve o estado final. */
 export async function ativarPush(): Promise<EstadoPush> {
   const sem = suportado();
   if (sem) return sem;
   const permissao = await Notification.requestPermission();
   if (permissao !== "granted") return permissao === "denied" ? "negado" : "desativado";
-  const { chave } = esquemaChavePush.parse(await api("/api/push/chave"));
-  if (!chave) throw new Error("push sem chave VAPID");
+  const chave = await chaveAtual();
   const reg = await registro();
   await navigator.serviceWorker.ready;
-  const inscricao = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesDaChave(chave) }));
-  const json = inscricao.toJSON();
-  await api("/api/push/inscrever", { body: { endpoint: json.endpoint, keys: json.keys } });
+  let inscricao = await reg.pushManager.getSubscription();
+  if (inscricao && !mesmaChave(inscricao, chave)) {
+    await inscricao.unsubscribe();
+    inscricao = null;
+  }
+  inscricao ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave });
+  await guardar(inscricao);
   return "ativado";
 }
 
 /**
- * Cancela no navegador e apaga no servidor. Na saída da conta, um erro do servidor não impede o resto
- * (a inscrição órfã cai sozinha no primeiro envio: 404/410 apaga).
+ * Apaga no servidor e cancela no navegador. O cancelamento local acontece mesmo se o servidor falhar (sessão expirada,
+ * sem rede): a inscrição que sobrar no servidor fica sem destino e é apagada no primeiro envio (404/410).
  */
 export async function desativarPush(): Promise<void> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
   const reg = await navigator.serviceWorker.getRegistration("/");
   const inscricao = await reg?.pushManager.getSubscription();
   if (!inscricao) return;
-  await api("/api/push/inscrever", { method: "DELETE", body: { endpoint: inscricao.endpoint } });
-  await inscricao.unsubscribe();
+  try {
+    await api("/api/push/inscrever", { method: "DELETE", body: { endpoint: inscricao.endpoint } });
+  } finally {
+    await inscricao.unsubscribe();
+  }
 }

@@ -96,12 +96,15 @@ export function emailAutorizarEstorno(escritorio: string, valor: string, faturas
 }
 
 /** Lembrete diário (RF-35, DESIGN_SPEC §5.5): só a quantidade e o link; nada de nome de cliente, CPF ou valor. */
+/** "3 cobranças para hoje" / "1 cobrança para hoje" (DESIGN_SPEC §5.5): assunto do e-mail e título do push. */
+export const tituloLembrete = (n: number) => `${n} ${n === 1 ? "cobrança" : "cobranças"} para hoje`;
+
 export function emailLembrete(nome: string, escritorio: string, qtd: number, urlCobrar: string, urlAvisos: string) {
-  const titulo = `${qtd} ${qtd === 1 ? "cobrança" : "cobranças"} para hoje`;
+  const cobrancas = qtd === 1 ? "1 cobrança vencida" : `${qtd} cobranças vencidas`;
   return {
-    assunto: titulo,
+    assunto: tituloLembrete(qtd),
     texto:
-      `Olá, ${nome}!\n\nVocê tem ${titulo.replace(" para hoje", "")} vencidas ou para hoje em ${escritorio}. Abra Cobrar hoje:\n${urlCobrar}\n\n` +
+      `Olá, ${nome}!\n\nVocê tem ${cobrancas} ou para hoje em ${escritorio}. Abra Cobrar hoje:\n${urlCobrar}\n\n` +
       `Para não receber mais este e-mail, desligue em Avisos no app:\n${urlAvisos}${assinatura}`,
   };
 }
