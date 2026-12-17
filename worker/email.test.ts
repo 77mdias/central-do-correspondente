@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { criarEnvio } from "./email";
 
 const DE = "Central do Correspondente <nao-responda@exemplo.com.br>";
-const EMAIL = { para: "ana@exemplo.com.br", assunto: "Confirme seu e-mail", texto: "Abra o link." };
+const EMAIL = { para: "ana@exemplo.com.br", assunto: "Confirme seu e-mail", texto: "Abra o link.", html: "<p>Abra o link.</p>" };
 
 function comFetch(resposta: Response) {
   const fetchFalso = vi.fn<typeof fetch>(async () => resposta);
@@ -22,7 +22,7 @@ describe("criarEnvio", () => {
     const { url, headers, corpo } = pedido();
     expect(url).toBe("https://api.resend.com/emails");
     expect(headers.get("authorization")).toBe("Bearer re_teste");
-    expect(corpo).toEqual({ from: DE, to: [EMAIL.para], subject: EMAIL.assunto, text: EMAIL.texto });
+    expect(corpo).toEqual({ from: DE, to: [EMAIL.para], subject: EMAIL.assunto, text: EMAIL.texto, html: EMAIL.html });
   });
 
   it("sem chave, envia pela API do Mailpit", async () => {
@@ -36,6 +36,7 @@ describe("criarEnvio", () => {
       To: [{ Email: EMAIL.para }],
       Subject: EMAIL.assunto,
       Text: EMAIL.texto,
+      HTML: EMAIL.html,
     });
   });
 

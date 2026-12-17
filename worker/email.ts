@@ -1,6 +1,7 @@
 import type { Env } from "./env";
 
-export type Email = { para: string; assunto: string; texto: string };
+/** `html` opcional: sem ele, sai só o texto puro. */
+export type Email = { para: string; assunto: string; texto: string; html?: string };
 export type EnviarEmail = (e: Email) => Promise<void>;
 
 /** "Nome <email@x>" → partes. */
@@ -27,9 +28,10 @@ async function postar(url: string, corpo: unknown, cabecalhos: Record<string, st
 export function criarEnvio(env: Pick<Env, "EMAIL_API_KEY" | "EMAIL_API_URL" | "EMAIL_REMETENTE">): EnviarEmail {
   const { EMAIL_API_KEY: chave, EMAIL_API_URL: mailpit, EMAIL_REMETENTE: de } = env;
   if (chave) {
-    return ({ para, assunto, texto }) =>
-      postar("https://api.resend.com/emails", { from: de, to: [para], subject: assunto, text: texto }, { authorization: `Bearer ${chave}` });
+    return ({ para, assunto, texto, html }) =>
+      postar("https://api.resend.com/emails", { from: de, to: [para], subject: assunto, text: texto, html }, { authorization: `Bearer ${chave}` });
   }
   if (!mailpit) throw new Error("envio de e-mail sem configuração: defina EMAIL_API_KEY (Resend) ou EMAIL_API_URL (Mailpit)");
-  return ({ para, assunto, texto }) => postar(mailpit, { From: remetente(de), To: [{ Email: para }], Subject: assunto, Text: texto });
+  return ({ para, assunto, texto, html }) =>
+    postar(mailpit, { From: remetente(de), To: [{ Email: para }], Subject: assunto, Text: texto, HTML: html });
 }

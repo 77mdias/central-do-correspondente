@@ -43,6 +43,8 @@ let chamadas: Chamada[];
 let rotas: Record<string, () => Promise<Response>>;
 const json = (dados: unknown, status = 200) => async () => new Response(JSON.stringify(dados), { status });
 
+afterEach(() => vi.restoreAllMocks());
+
 beforeEach(() => {
   descarregar();
   descartarSessaoAnonima();
@@ -124,18 +126,38 @@ describe("Assinatura do gestor", () => {
     chamadas = [];
     // D-44: o link só aparece depois do pedido, que leva a forma escolhida (Pix aqui) para a fatura do Asaas
     rotas["POST /api/contas/c1/assinatura"] = json({ faturaUrl: URL_FATURA });
+    // a aba nova abre no próprio clique (sem isso o navegador bloqueia) e recebe a fatura quando o pedido volta
+    const aba = { opener: window as unknown, closed: false, location: { href: "" }, close: vi.fn(), document: document.implementation.createHTMLDocument("") };
+    const abrir = vi.spyOn(window, "open").mockReturnValue(aba as unknown as Window);
     await u.click(screen.getByRole("radio", { name: /Pix/ }));
     await u.click(screen.getByRole("button", { name: /Pagar/ }));
+    expect(abrir).toHaveBeenCalledWith("", "_blank");
     expect(chamadas.find((c) => c.caminho === "/api/contas/c1/assinatura")).toMatchObject({ metodo: "POST", corpo: { forma: "pix" } });
-    const link = await screen.findByRole("link", { name: /Pagar/ });
-    link.addEventListener("click", (e) => e.preventDefault()); // o jsdom não navega
-    await u.click(link);
+    await waitFor(() => expect(aba.location.href).toBe(URL_FATURA));
+    expect(aba.opener).toBeNull();
+    abrir.mockRestore();
     await u.click(screen.getByRole("button", { name: "Já paguei" }));
     await screen.findByText(/Ainda não recebemos a confirmação/);
     expect(eventos().filter((e) => e.nome !== "assinatura_tela_aberta")).toEqual([
       { rota: "/api/contas/c1/eventos", nome: "fatura_aberta", props: { motivo: "primeira" } },
       { rota: "/api/contas/c1/eventos", nome: "ja_paguei_clicado", props: { resultado: "pendente" } },
     ]);
+  });
+
+  it("T-05: com a aba bloqueada pelo navegador, fica o link Pagar e o clique nele grava fatura_aberta", async () => {
+    const a = { ...base, status: "pendente", primeiroPagamentoEm: null, ultimaFatura: { ...base.ultimaFatura!, status: "em_aberto" } } satisfies Assinatura;
+    const u = montar(<ConteudoAssinatura escritorio={pendente} />, euCom(pendente), a);
+    rotas["POST /api/contas/c1/assinatura"] = json({ faturaUrl: URL_FATURA });
+    const abrir = vi.spyOn(window, "open").mockReturnValue(null);
+    await u.click(screen.getByRole("button", { name: /Pagar/ }));
+    const link = await screen.findByRole("link", { name: /Pagar/ });
+    abrir.mockRestore();
+    expect(link.getAttribute("href")).toBe(URL_FATURA);
+    eventos();
+    chamadas = [];
+    link.addEventListener("click", (e) => e.preventDefault()); // o jsdom não navega
+    await u.click(link);
+    expect(eventos()).toEqual([{ rota: "/api/contas/c1/eventos", nome: "fatura_aberta", props: { motivo: "primeira" } }]);
   });
 
   it("T-04: o plano vai no pagamento_passo_exibido", () => {

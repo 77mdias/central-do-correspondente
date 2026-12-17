@@ -1,9 +1,12 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useEffect, useState } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { api } from "@/api";
 import { authCliente } from "@/auth-cliente";
+import { Carregando } from "@/componentes/Esqueleto";
 import { Aviso, Botao, Campo, TelaSimples } from "@/componentes/ui";
-import { sessaoProvavel } from "@/consultas";
+import { chaves, sessaoProvavel } from "@/consultas";
+import type { Eu } from "@/tipos-api";
 import { erroDoCodigo } from "./segundo-fator";
 
 export function Entrar() {
@@ -15,6 +18,14 @@ export function Entrar() {
   // segundo fator (M-8): o login com e-mail e senha volta `twoFactorRedirect`, sem sessão, até o código ser conferido
   const [passo, setPasso] = useState<"senha" | "app" | "recuperacao">("senha");
   const volta = params.get("volta")?.startsWith("/") ? params.get("volta")! : "/"; // só caminho interno
+  // D-46: confirmado no navegador do cadastro, o servidor já abriu a sessão e a tela segue para o app
+  // link vencido ou já usado: o Better Auth volta com ?error e o e-mail não foi confirmado agora
+  const linkInvalido = params.has("confirmado") && params.has("error");
+  const confirmado = params.has("confirmado") && !linkInvalido;
+  const eu = useQuery({ queryKey: chaves.eu, queryFn: () => api<Eu>("/api/eu"), enabled: confirmado });
+  useEffect(() => {
+    if (eu.data) sessaoProvavel.marcar(true);
+  }, [eu.data]);
 
   async function entrou() {
     sessaoProvavel.marcar(true);
@@ -93,9 +104,13 @@ export function Entrar() {
       </TelaSimples>
     );
 
+  if (eu.data) return <Navigate to="/" replace />;
+  if (confirmado && eu.isPending) return <Carregando casca="simples" />;
+
   return (
     <TelaSimples titulo="Entrar">
-      {params.get("confirmado") && <Aviso tom="ok">E-mail confirmado. Agora é só entrar.</Aviso>}
+      {confirmado && <Aviso tom="ok">E-mail confirmado. Agora é só entrar.</Aviso>}
+      {linkInvalido && <Aviso tom="atencao">O link de confirmação venceu ou já foi usado. Entre com seu e-mail e senha: se ainda faltar confirmar, mandamos outro.</Aviso>}
       {params.get("senha") === "nova" && <Aviso tom="ok">Senha alterada. Entre com a senha nova.</Aviso>}
       <form onSubmit={enviar} className="flex flex-col gap-4">
         {erro && <Aviso tom="erro">{erro}</Aviso>}
