@@ -83,7 +83,7 @@ Um único Worker (Hono) serve a SPA e expõe a API inteira. A cada pedido ele ab
 | `POST /api/contas/:contaId/importacao` | Importar o JSON do protótipo pela função `importar_prototipo` (G, D-40) | 2 |
 | `GET /api/contas/:contaId/portal/clientes` · `…/portal/clientes/:id` | Portal do corretor: só os clientes dele (RLS) e só a lista fechada de campos (sem CPF, contrato, cobrança nem dinheiro); a ficha grava auditoria `ver`. 404 para quem não é corretor ativo da conta. O corretor anexa e abre arquivos pelas rotas de arquivos acima | 3 |
 | `GET /api/contas/:contaId/assinatura` | Plano, status, valor, próximo vencimento, última fatura (com link do Asaas), cancelamento, `acessoAte`, primeiro pagamento, se ainda pode desistir e o estado do estorno; documento do titular mascarado (G) | 4 |
-| `POST /api/contas/:contaId/assinatura` | Pagar (conta pendente) ou assinar de novo: cria cliente e assinatura no Asaas no valor de `PLANOS` e devolve `{ faturaUrl }`; repetir não gera outra fatura (G) | 4 |
+| `POST /api/contas/:contaId/assinatura` | Pagar (conta pendente) ou assinar de novo, com `{ forma: "cartao" \| "pix" }` (400 sem ela; D-44): cria cliente e assinatura no Asaas no valor de `PLANOS` e na forma escolhida e devolve `{ faturaUrl }`; repetir não gera outra fatura, só acerta a forma (G) | 4 |
 | `POST …/assinatura/conferir` | "Já paguei": relê o Asaas só com os ids guardados; 1 por 30 s por conta, senão 429 `aguarde` (G) | 4 |
 | `POST …/assinatura/plano` | Trocar de plano: valor novo no Asaas a partir da próxima fatura e `trocar_plano`, que no Simples desativa funcionária e corretores antes (G) | 4 |
 | `POST …/assinatura/cancelar` · `…/retomar` · `…/desistir` | Cancelar no fim do período pago (motivo de lista fechada), voltar a assinar durante o agendamento, desistir com estorno em até 7 dias do primeiro pagamento (G) | 4 |
@@ -233,7 +233,7 @@ Papel na LGPD: a correspondente é a **controladora** dos dados dos clientes del
 ## 5. Integrações
 
 ### Asaas
-- Na assinatura: criar o cliente (customer) com CPF/CNPJ e e-mail do gestor, sem telefone nem endereço, e uma assinatura mensal com `billingType: UNDEFINED` (a pessoa escolhe entre as formas habilitadas na conta do Asaas: cartão e Pix; o boleto fica desabilitado no painel, D-44) no valor de `PLANOS` (`src/regras/planos.ts`, fonte única do preço); guardar os ids na conta por `aplicar_assinatura_asaas`.
+- Na assinatura: criar o cliente (customer) com CPF/CNPJ e e-mail do gestor, sem telefone nem endereço, e uma assinatura mensal com a forma escolhida no app (`POST /assinatura` com `{ forma: "cartao" | "pix" }` → `billingType` `CREDIT_CARD` ou `PIX`; nunca `UNDEFINED`, que ofereceria boleto, D-44). Escolher de novo atualiza a forma da assinatura e da fatura em aberto no valor de `PLANOS` (`src/regras/planos.ts`, fonte única do preço); guardar os ids na conta por `aplicar_assinatura_asaas`.
 - Troca de plano: atualizar o valor da assinatura existente, sem criar outra e sem mexer nas faturas já geradas (D-30).
 - Webhook em `/api/webhooks/asaas`, autenticado pelo token do painel do Asaas comparado em tempo constante. O corpo só fornece ids: o Worker relê assinatura e faturas na API e aplica `situacaoAssinatura`. Evento gravado em `eventos_asaas` pelo id na mesma transação (repetido é ignorado), sem o corpo.
 - Link de fatura ou estorno só é devolvido se for `https:` em `asaas.com` ou subdomínio dele.

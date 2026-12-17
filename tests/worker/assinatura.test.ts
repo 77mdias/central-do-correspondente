@@ -18,7 +18,9 @@ async function montar(envExtra: Parameters<typeof escritorio>[0] = {}) {
   await poolOwner.query("update contas set ativa_ate = null where id = $1", [e.conta]); // pendente, sem cortesia
   const hoje = await hojeBanco();
   const url = (sufixo = "") => `/api/contas/${e.conta}/assinatura${sufixo}`;
-  const post = (sufixo = "", body?: unknown, cookie = e.g) => e.req(url(sufixo), { method: "POST", body, cookie });
+  // pagar (sufixo vazio) leva a forma escolhida (D-44); as outras ações vão sem corpo, salvo o que o teste mandar
+  const post = (sufixo = "", body: unknown = sufixo === "" ? { forma: "cartao" } : undefined, cookie = e.g) =>
+    e.req(url(sufixo), { method: "POST", body, cookie });
   return { ...e, falso, hoje, url, post };
 }
 type T = Awaited<ReturnType<typeof montar>>;
@@ -55,7 +57,7 @@ describe("pagar (POST …/assinatura, RF-70)", () => {
     const cliente = [...t.falso.clientes.values()][0]!;
     expect(Object.keys(cliente).sort()).toEqual(["cpfCnpj", "email", "externalReference", "id", "name"]); // sem telefone nem endereço
     expect(cliente).toMatchObject({ cpfCnpj: "12345678909", externalReference: t.conta });
-    expect(t.falso.assinaturaDe(t.conta)).toMatchObject({ billingType: "UNDEFINED", cycle: "MONTHLY", value: 250, nextDueDate: t.hoje, customer: cliente.id });
+    expect(t.falso.assinaturaDe(t.conta)).toMatchObject({ billingType: "CREDIT_CARD", cycle: "MONTHLY", value: 250, nextDueDate: t.hoje, customer: cliente.id });
 
     const de_novo = (await (await t.post()).json()) as { faturaUrl: string };
     expect(de_novo.faturaUrl).toBe(faturaUrl);
@@ -86,6 +88,28 @@ describe("pagar (POST …/assinatura, RF-70)", () => {
     expect((await t.post("", undefined, t.outro)).status).toBe(404);
     expect((await t.req(t.url(), { cookie: t.f })).status).toBe(404);
     expect(t.falso.chamadas).toHaveLength(0);
+  });
+
+  test("pagar exige a forma: cartão ou Pix, nunca boleto (D-44)", async () => {
+    const t = await montar();
+    for (const body of [{}, { forma: "boleto" }, { forma: "pix", extra: 1 }]) {
+      const r = await t.req(t.url(), { method: "POST", body, cookie: t.g });
+      expect(r.status, JSON.stringify(body)).toBe(400);
+    }
+    expect(t.falso.chamadas).toHaveLength(0);
+  });
+
+  test("a assinatura nasce com a forma escolhida; escolher de novo troca a forma da assinatura e da fatura em aberto", async () => {
+    const t = await montar();
+    expect((await t.post("", { forma: "pix" })).status).toBe(200);
+    const sub = t.falso.assinaturaDe(t.conta);
+    expect(sub.billingType).toBe("PIX");
+    const [aberta] = t.falso.faturasDe(sub.id);
+    expect(aberta!.billingType).toBe("PIX");
+    expect((await t.post("", { forma: "cartao" })).status).toBe(200);
+    expect(sub.billingType).toBe("CREDIT_CARD");
+    expect(aberta!.billingType).toBe("CREDIT_CARD");
+    expect(t.falso.faturasDe(sub.id)).toHaveLength(1); // nada duplicado
   });
 
   test("gestor com termos antigos não paga: 409 termos_pendentes, sem chamar o Asaas", async () => {

@@ -6,9 +6,9 @@ import {
 } from "../../src/regras/assinatura";
 import { dataBr, diasAte, somarDias } from "../../src/regras/datas";
 import { mascararDocumento } from "../../src/regras/documento";
-import { esquemaCancelar, esquemaTrocarPlano, type esquemaAssinatura, type esquemaDesistencia } from "../../src/regras/esquemas";
+import { esquemaCancelar, esquemaPagar, esquemaTrocarPlano, type esquemaAssinatura, type esquemaDesistencia } from "../../src/regras/esquemas";
 import { PLANOS, TERMOS_VERSAO } from "../../src/regras/planos";
-import { ErroAsaas, linkAsaasSeguro, recusaCobranca } from "../asaas";
+import { ErroAsaas, formaAsaas, linkAsaasSeguro, recusaCobranca } from "../asaas";
 import { aplicarSituacao, type ContaCobranca, Divergencia, emSistema, lerAsaas, reconciliarConta, travarConta } from "../assinatura";
 import { type AppTipos, exigirUsuario } from "../contexto";
 import { withUser } from "../db";
@@ -116,6 +116,9 @@ rotasAssinatura.post("/contas/:contaId/assinatura", async (c) => {
   if (recusa) return c.json({ erro: recusa }, 503);
   const conta = await contaDoGestor(c).catch((e) => e as ErroRota);
   if (conta instanceof ErroRota) return c.json(conta.corpo, conta.status);
+  const pedido = esquemaPagar.safeParse(await c.req.json().catch(() => null));
+  if (!pedido.success) return c.json({ erro: "validacao", campos: ["forma"] }, 400);
+  const billingType = formaAsaas(pedido.data.forma);
   const u = c.var.usuario!;
   // a cobrança só sai com a versão atual dos termos aceita (a SPA já pede o aceite; aqui é a barreira do servidor)
   const termos = await c.var.pools.system.query<{ v: string | null }>(`select "termosVersao" as v from "user" where id = $1`, [u.id]);
@@ -126,7 +129,11 @@ rotasAssinatura.post("/contas/:contaId/assinatura", async (c) => {
       const k = (await travarConta(db, conta))!;
       if (k.subscriptionId) {
         const a = await asaas.assinatura(k.subscriptionId);
-        if (!a.deleted && a.status === "ACTIVE") return k.subscriptionId; // repetir não gera outra (G-04 item 7)
+        if (!a.deleted && a.status === "ACTIVE") {
+          // repetir não gera outra (G-04 item 7); a forma escolhida vale para as próximas faturas
+          if (a.billingType !== billingType) await asaas.atualizarAssinatura(k.subscriptionId, { billingType });
+          return k.subscriptionId;
+        }
         if (!a.deleted && a.status === "INACTIVE" && k.status !== "cancelada") throw new ErroRota(409, { erro: "cancelamento_agendado" });
       }
       const doc = (await db.query<{ doc: string }>("select documento_titular as doc from contas where id = $1", [conta])).rows[0]!.doc;
@@ -143,6 +150,7 @@ rotasAssinatura.post("/contas/:contaId/assinatura", async (c) => {
           nextDueDate: k.ativaAte && k.ativaAte >= k.hoje ? somarDias(k.ativaAte, 1) : k.hoje,
           externalReference: conta,
           description: `Central do Correspondente - plano ${plano.nome}`,
+          billingType,
         }));
       await db.query("select aplicar_assinatura_asaas($1, $2, $3)", [conta, customer, id]);
       if (k.status === "cancelada") {
@@ -154,6 +162,7 @@ rotasAssinatura.post("/contas/:contaId/assinatura", async (c) => {
     });
     const aberta = (await asaas.faturas(sub)).filter((f) => f.status === "PENDING" || f.status === "OVERDUE").sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
     if (!aberta) return c.json({ erro: "sem_fatura_em_aberto" }, 409);
+    if (aberta.billingType !== billingType) await asaas.formaDaFatura(aberta.id, billingType);
     if (!linkAsaasSeguro(aberta.invoiceUrl)) {
       registrarErro("asaas: link de fatura fora do domínio do Asaas", new Error("link recusado"), { conta });
       return c.json({ erro: "asaas_indisponivel" }, 502);

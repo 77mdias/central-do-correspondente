@@ -36,7 +36,7 @@ export function asaasFalso() {
 
   const gerarFatura = (a: Assinatura, dueDate: string): Fatura => {
     const id = novoId("pay");
-    const f: Fatura = { id, subscription: a.id, status: "PENDING", dueDate, value: a.value, billingType: "UNDEFINED", invoiceUrl: `https://sandbox.asaas.com/i/${id}`, confirmedDate: null, deleted: false };
+    const f: Fatura = { id, subscription: a.id, status: "PENDING", dueDate, value: a.value, billingType: a.billingType ?? "UNDEFINED", invoiceUrl: `https://sandbox.asaas.com/i/${id}`, confirmedDate: null, deleted: false };
     faturas.set(id, f);
     return f;
   };
@@ -92,6 +92,10 @@ export function asaasFalso() {
       if (!f) return json(404, {});
       const acao = m[2] ?? "";
       if (metodo === "GET" && !acao) return json(200, f);
+      if (metodo === "PUT" && !acao) {
+        Object.assign(f, corpo);
+        return json(200, f);
+      }
       if (metodo === "DELETE" && !acao) {
         f.deleted = true;
         return json(200, { deleted: true });

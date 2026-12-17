@@ -206,6 +206,9 @@ export const esquemaPlanoTrocado = z.object({ plano: PLANO, desativados: z.int()
 /** Motivo do cancelamento: só lista fechada, nunca texto livre. "Prefiro não dizer" = sem motivo. */
 export const MOTIVOS_CANCELAMENTO = ["preco", "nao_usou", "faltou_recurso", "outro_sistema", "outro"] as const;
 export const esquemaCancelar = z.object({ motivo: z.enum(MOTIVOS_CANCELAMENTO).optional() }).strict();
+/** Forma de pagamento escolhida no app (D-44: sem boleto); o Asaas recebe CREDIT_CARD ou PIX. */
+export const FORMAS_PAGAMENTO = ["cartao", "pix"] as const;
+export const esquemaPagar = z.object({ forma: z.enum(FORMAS_PAGAMENTO) }).strict();
 export const esquemaCancelado = z.object({ acessoAte: diaIso });
 export const esquemaDesistencia = z.object({ estorno });
 
