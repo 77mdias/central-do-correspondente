@@ -1,4 +1,5 @@
 import { useOutletContext } from "react-router";
+import { ConvitePush, useLembreteAberto } from "@/componentes/ConvitePush";
 import { BotaoCobrar, useEnviou } from "@/componentes/Enviou";
 import { OssosLista } from "@/componentes/Esqueleto";
 import { Aviso, Botao } from "@/componentes/ui";
@@ -15,6 +16,7 @@ export function CobrarHoje() {
   const clientes = useClientes(conta);
   const corretores = useCorretores(conta).data ?? [];
   const { abertas, perguntar } = useEnviou();
+  useLembreteAberto(conta);
   const hoje = hojeBr();
   const fila = (clientes.data ?? [])
     .filter((c) => situacaoCobranca(c, hoje)?.vence)
@@ -28,6 +30,8 @@ export function CobrarHoje() {
           Cobranças vencidas e do dia. O WhatsApp abre com a mensagem pronta; ao voltar, confirme se enviou para registrar a cobrança.
         </p>
       </div>
+
+      <ConvitePush contaId={conta} />
 
       {abertas.length > 0 && (
         <div className="flex flex-col gap-2 rounded-xl border border-borda bg-superficie p-4">

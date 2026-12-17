@@ -14,6 +14,7 @@ async function postar(url: string, corpo: unknown, cabecalhos: Record<string, st
     method: "POST",
     headers: { "content-type": "application/json", ...cabecalhos },
     body: JSON.stringify(corpo),
+    signal: AbortSignal.timeout(15_000), // provedor lento não segura a rotina diária
   });
   // O motivo vem no corpo (ex.: domínio não verificado); cortado para caber no log.
   if (!r.ok) throw new Error(`envio de e-mail falhou: HTTP ${r.status} ${(await r.text()).slice(0, 300)}`);

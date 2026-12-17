@@ -15,7 +15,7 @@ export const faltando = (c: Pick<ClienteLista, "documentos">) => DOCUMENTOS.filt
 export type SituacaoCobranca = { classe: "atrasada" | "hoje" | "depois"; texto: string; vence: boolean };
 
 /** RN-04: só há cobrança com processo ativo e documento faltando. Sem data, cobra hoje. */
-export function situacaoCobranca(c: Cliente, hoje: string): SituacaoCobranca | null {
+export function situacaoCobranca(c: Pick<ClienteLista, "etapa" | "documentos" | "proximaCobranca">, hoje: string): SituacaoCobranca | null {
   if (!ativo(c) || !faltando(c).length) return null;
   const p = c.proximaCobranca ?? hoje;
   const n = diasAte(p, hoje);

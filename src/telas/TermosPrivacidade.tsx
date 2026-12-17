@@ -281,7 +281,7 @@ export function Privacidade() {
               "Segurança e prova de quem fez o quê",
               "Obrigação legal (art. 7º, II; Marco Civil da Internet, art. 15) para o registro de acesso; legítimo interesse (art. 7º, IX) para o de alterações",
             ],
-            ["Endereço de inscrição de notificação do aparelho (push), quando o lembrete estiver disponível", "Enviar o lembrete diário das cobranças, se você ativar", "Execução de contrato; só com a sua permissão no navegador"],
+            ["Endereço de inscrição de notificação do aparelho (push)", "Enviar o lembrete diário das cobranças, se você ativar", "Execução de contrato; só com a sua permissão no navegador"],
             [
               "Uso do app por escritório (telas abertas, passos do cadastro e da assinatura, sem nome, e-mail, IP ou texto digitado)",
               "Medir e melhorar o produto",
@@ -355,7 +355,6 @@ export function Privacidade() {
       </Secao>
 
       <Secao titulo="7. Notificações">
-        <p>O lembrete diário (push e e-mail) ainda está chegando ao app. Quando estiver disponível, funciona assim:</p>
         <Lista>
           <li><strong className="text-texto">Push:</strong> só se você ativar no app. Você desativa no mesmo lugar ou nas configurações do navegador.</li>
           <li>

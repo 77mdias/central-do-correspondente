@@ -2,17 +2,18 @@ import { Pool } from "pg";
 import { criarApp } from "../../worker/app";
 import { criarAuth } from "../../worker/auth";
 import type { Email } from "../../worker/email";
+import type { EnviarPush } from "../../worker/push";
 import { poolOwner, poolSystem } from "../db/ajudantes";
 import { TEST_ENV } from "../test-env";
 
 export const ctxDeTeste = { waitUntil: (p: Promise<unknown>) => void p.catch(() => undefined), passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
 
 /** App com e-mails coletados em memória. `req` manda JSON, a origem certa e o cookie, se houver. */
-export function appDeTeste(envExtra: Partial<typeof TEST_ENV> = {}, { fetchAsaas }: { fetchAsaas?: typeof fetch } = {}) {
+export function appDeTeste(envExtra: Partial<typeof TEST_ENV> = {}, { fetchAsaas, enviarPush = null }: { fetchAsaas?: typeof fetch; enviarPush?: EnviarPush | null } = {}) {
   const env = { ...TEST_ENV, ...envExtra };
   const emails: Email[] = [];
   // sem dublê, qualquer chamada ao Asaas falha (nenhum teste fala com a API de verdade)
-  const app = criarApp({ enviarEmail: async (e) => void emails.push(e), fetchAsaas: fetchAsaas ?? (async () => { throw new Error("Asaas sem dublê"); }) });
+  const app = criarApp({ enviarEmail: async (e) => void emails.push(e), fetchAsaas: fetchAsaas ?? (async () => { throw new Error("Asaas sem dublê"); }), enviarPush });
   const n = (max: number) => Math.floor(Math.random() * max);
   // um IP por app de teste, na faixa 198.18.0.0/15: o limite de login é por IP, e com o rateLimit atômico 250 IPs colidiam na suíte
   const ip = `198.${18 + n(2)}.${n(256)}.${n(254) + 1}`;

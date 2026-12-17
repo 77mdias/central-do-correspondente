@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { desativarPush } from "@/push";
 import { useEffect, useRef } from "react";
 import { Navigate, NavLink, Outlet, useNavigate, useParams } from "react-router";
 import { authCliente } from "@/auth-cliente";
@@ -37,6 +38,8 @@ export function Casca({ eu }: { eu: Eu }) {
   if (!escritorio) return <Navigate to="/" replace />;
 
   const sair = async () => {
+    // a inscrição de push deste aparelho sai antes da sessão (DESIGN_SPEC §5.5); falha aqui não impede a saída
+    await desativarPush().catch(() => undefined);
     await authCliente.signOut();
     sessaoProvavel.marcar(false);
     consultas.clear();
@@ -63,6 +66,7 @@ export function Casca({ eu }: { eu: Eu }) {
           { para: `${raiz}/assinatura`, rotulo: "Assinatura", fim: false, atencao },
         ]
       : []),
+    { para: `${raiz}/avisos`, rotulo: "Avisos", fim: false },
       ];
 
   const menu = (

@@ -12,7 +12,7 @@ export function ExigeSessao({ children }: { children: (eu: Eu) => ReactNode }) {
   const local = useLocation();
   if (eu.isPending) return <Carregando casca="app" />;
   if (eu.error instanceof ErroApi && eu.error.status === 401)
-    return <Navigate to={`/entrar?volta=${encodeURIComponent(local.pathname)}`} replace />;
+    return <Navigate to={`/entrar?volta=${encodeURIComponent(local.pathname + local.search)}`} replace />;
   if (eu.error) return <p className="p-6 text-perigo" role="alert">Não foi possível carregar. Tente de novo em instantes.</p>;
   // RF-67: aceite da versão atual dos termos antes de qualquer tela com sessão
   if (eu.data.termosPendentes) return <TermosAtualizados />;

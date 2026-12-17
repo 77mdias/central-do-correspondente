@@ -4,6 +4,7 @@ import { criarAuth } from "./auth";
 import type { AppTipos } from "./contexto";
 import { abrirPools, withUser } from "./db";
 import { registrarErro } from "./log";
+import { criarEnvioPush, type EnviarPush } from "./push";
 import { criarEnvio, type Email, type EnviarEmail } from "./email";
 import { rotasArquivos } from "./rotas/arquivos";
 import { rotasAssinatura } from "./rotas/assinatura";
@@ -12,6 +13,7 @@ import { rotasClientes } from "./rotas/clientes";
 import { rotasConvites } from "./rotas/convites";
 import { rotasCorretores } from "./rotas/corretores";
 import { rotasEquipe } from "./rotas/equipe";
+import { rotasAvisos } from "./rotas/avisos";
 import { rotasEu } from "./rotas/eu";
 import { rotasEventos } from "./rotas/eventos";
 import { rotasExportacao } from "./rotas/exportacao";
@@ -28,10 +30,11 @@ const LIVRES_DE_LEITURA = /^\/api\/contas\/[^/]+\/(assinatura(\/.*)?|membros\/[^
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Versão do último arquivo de db/migrations. tests/worker/saude.test.ts falha se ficar para trás. */
-export const ULTIMA_MIGRATION = "20261215130000";
+export const ULTIMA_MIGRATION = "20261217120000";
 
 /** `fetchAsaas`: dublê da API do Asaas nos testes (nunca a API de verdade). */
-export function criarApp(deps: { enviarEmail?: EnviarEmail; fetchAsaas?: typeof fetch } = {}) {
+/** `enviarPush`: dublê do envio de Web Push nos testes (`null` = sem chave VAPID). */
+export function criarApp(deps: { enviarEmail?: EnviarEmail; fetchAsaas?: typeof fetch; enviarPush?: EnviarPush | null } = {}) {
   const app = new Hono<AppTipos>();
 
   // O public/_headers não vale para o que o Worker responde: o nosniff de /api/* sai daqui (inclusive 404 e erro).
@@ -65,6 +68,7 @@ export function criarApp(deps: { enviarEmail?: EnviarEmail; fetchAsaas?: typeof 
     c.set("enviar", enviar);
     c.set("auth", auth);
     c.set("asaas", criarAsaas(c.env, deps.fetchAsaas));
+    c.set("push", deps.enviarPush !== undefined ? deps.enviarPush : criarEnvioPush(c.env));
     try {
       if (c.req.path.startsWith("/api/auth/")) {
         c.set("usuario", null);
@@ -110,6 +114,7 @@ export function criarApp(deps: { enviarEmail?: EnviarEmail; fetchAsaas?: typeof 
   app.on(["GET", "POST"], "/api/auth/*", (c) => c.var.auth.handler(c.req.raw));
   app.route("/api", rotasCadastro);
   app.route("/api", rotasEu);
+  app.route("/api", rotasAvisos);
   app.route("/api", rotasEquipe);
   app.route("/api", rotasConvites);
   app.route("/api", rotasClientes);
