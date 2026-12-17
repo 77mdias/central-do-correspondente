@@ -11,6 +11,7 @@ import { AceitarConvite } from "./telas/AceitarConvite";
 import { Assinatura } from "./telas/Assinatura";
 import { Clientes } from "./telas/Clientes";
 import { CobrarHoje } from "./telas/CobrarHoje";
+import { Avisos } from "./telas/Avisos";
 import { Corretores } from "./telas/Corretores";
 import { Importar } from "./telas/Importar";
 import { Vgv } from "./telas/Vgv";
@@ -59,6 +60,7 @@ export const rotas = createBrowserRouter([
       { path: "importar", element: <SoEscritorio><Importar /></SoEscritorio> },
       { path: "equipe", element: <SoEscritorio><Equipe /></SoEscritorio> },
       { path: "assinatura", element: <SoGestor><Assinatura /></SoGestor> },
+      { path: "avisos", element: <SoEscritorio><Avisos /></SoEscritorio> },
     ],
   },
   { path: "/criar-escritorio", element: <CriarEscritorio /> },

@@ -6,6 +6,8 @@ import { registrarErro } from "./log";
 import type { Env } from "./env";
 import { rotinaAnexos } from "./rotinas/anexos";
 import { rotinaAssinaturas } from "./rotinas/assinaturas";
+import { rotinaLembrete } from "./rotinas/lembrete";
+import { criarEnvioPush } from "./push";
 import { criarS3 } from "./s3";
 
 /** Cron das 6h UTC (3h de Brasília): rotina de anexos (RF-27) e, depois dela, a das assinaturas (§3.4, §3.7). */
@@ -30,10 +32,24 @@ async function rotinasDiarias(env: Env) {
   }
 }
 
+/** Cron das 11h UTC (8h de Brasília): lembrete diário das cobranças (RF-35, D-45). */
+async function lembreteDiario(env: Env) {
+  const pools = abrirPools(env);
+  try {
+    const r = await rotinaLembrete({ pool: pools.system, enviar: criarEnvio(env), enviarPush: criarEnvioPush(env), appUrl: env.APP_URL });
+    console.log("lembrete diário", r); // só contagens
+  } catch (e) {
+    registrarErro("lembrete diário", e);
+  } finally {
+    await pools.fechar();
+  }
+}
+
 export default {
   fetch: criarApp().fetch,
   scheduled(evento, env, ctx) {
-    // um cron por rotina (wrangler.jsonc); o das 11h UTC é o lembrete diário, que chega no PR 8
+    // um cron por rotina (wrangler.jsonc)
     if (evento.cron === "0 6 * * *") ctx.waitUntil(rotinasDiarias(env));
+    if (evento.cron === "0 11 * * *") ctx.waitUntil(lembreteDiario(env));
   },
 } satisfies ExportedHandler<Env>;

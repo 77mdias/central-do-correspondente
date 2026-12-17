@@ -19,10 +19,12 @@
     "docker:exec": "sh docker/compose.sh exec app entrypoint.sh",
     "docker:logs": "sh docker/compose.sh logs -f app",
     "conta:liberar": "tsx scripts/conta-liberar.ts",
+    "vapid:gerar": "tsx scripts/gerar-vapid.ts",
     "test:e2e": "playwright test --trace off",
     "deploy:producao": "CLOUDFLARE_ENV=production vite build && wrangler deploy"
   },
   "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
     "@tanstack/react-query": "5.107.1",
     "aws4fetch": "1.0.20",
     "better-auth": "1.7.16",

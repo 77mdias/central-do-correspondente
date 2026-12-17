@@ -184,7 +184,7 @@ O `usuarioId` vem sempre da sessão, nunca do corpo do pedido. O escritório ati
 | Quando | Rotina |
 |---|---|
 | Diário 3h (6h UTC) | Exclusão programada de anexos: aviso por e-mail a G e F 5 dias antes (P-07), exclusão no dia de `anexos_apagar_em` e limpeza de objetos sem linha. Depois dela, `rotinaAssinaturas` (`worker/rotinas/assinaturas.ts`): reconciliação de cada conta com assinatura (ou cortesia vencida há 89+ dias) com o Asaas, conversão em `cancelada` de suspensa ou cortesia vencida há 90 dias (só com aceite dos termos `2026-12-v2`, contando os 90 dias no máximo desde o dia do aceite; apaga a assinatura no Asaas e avisa por e-mail), nova tentativa de estorno das desistências, aviso de exclusão 7 dias antes, exclusão M-10 (no máximo 20 por dia; com a linha travada, reconfere status, aviso há 7 dias e data de exclusão antes de tocar no S3; depois S3, Asaas e `excluir_conta_cancelada`), alerta de volume da telemetria (eventos de `eventos_produto` do dia anterior em Brasília: acima de 5.000 de visitantes ou 50.000 no total, log `telemetria_volume_alto` só com as contagens e e-mail aos `adminSistema`, no máximo um por dia pela tabela `alertas_sistema`) e retenção (`eventos_asaas` e `contas_encerradas` com 5 anos, `eventos_produto` com 13 meses, `registros_acesso` com 6 meses, `rateLimit` com 1 dia) |
-| Diário 8h (11h UTC) | Lembrete das cobranças do dia: push + e-mail para G e F de cada conta em que `conta_ativa` é verdadeira (rotina na fase 4, PR 8; o cron já está no `wrangler.jsonc` e o `scheduled` só roda a rotina do cron que disparou) |
+| Diário 8h (11h UTC) | `rotinaLembrete` (`worker/rotinas/lembrete.ts`, D-45): para cada conta com `conta_ativa` e `ultimo_lembrete_em` diferente de hoje, marca o dia (a marca é o cadeado: rodar duas vezes não repete), conta as cobranças com a mesma `situacaoCobranca` da tela Cobrar hoje e, se houver, manda a gestor e funcionária ativos (nunca corretor) o push de cada aparelho inscrito e o e-mail (se `lembrete_email`). Só a quantidade e o link (`/e/:conta/cobrar?origem=push|email`); nada de nome, CPF ou valor. Push 404/410 apaga a inscrição. Telemetria `lembrete_enviado` por canal |
 
 A passagem de `em_atraso` para só leitura no 8º dia não depende de cron: a própria `conta_ativa` compara `vencimento_em_aberto` com `hoje_br() - 7`; a reconciliação só atualiza o status para `suspensa`.
 
@@ -246,7 +246,7 @@ Papel na LGPD: a correspondente é a **controladora** dos dados dos clientes del
 - Só link `wa.me/55<ddd><número>?text=...`. Sem API oficial na v1.
 
 ### Push
-- Web Push padrão (VAPID). Chave pública e `mailto:` em `vars` (`VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`); chave privada como segredo do Worker (`VAPID_PRIVATE_KEY`); envio com biblioteca compatível com o runtime dos Workers (WebCrypto).
+- Web Push padrão: VAPID (RFC 8292) e payload cifrado em `aes128gcm` (RFC 8291), pela `@block65/webcrypto-web-push` 2.0 (MIT, só WebCrypto; a 1.x e a `@pushforge/builder` mandam o `aesgcm` antigo, que a Apple recusa). Chave pública e `mailto:` em `vars` (`VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`); chave privada (componente `d`, base64url) como segredo do Worker (`VAPID_PRIVATE_KEY`), gerada por `pnpm vapid:gerar`. Sem as duas, o lembrete sai só por e-mail. Envio em `worker/push.ts`; service worker em `public/sw.js` (só `push` e `notificationclick`, sem cache nem `fetch`); manifesto em `public/manifest.webmanifest` (no iPhone, o push só funciona com o app na tela de início).
 - Inscrições em `push_inscricoes`; inscrição expirada (resposta 404/410) é apagada.
 
 ### E-mail

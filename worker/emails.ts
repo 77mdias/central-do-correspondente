@@ -94,3 +94,14 @@ export function emailAutorizarEstorno(escritorio: string, valor: string, faturas
       `Cobranças: ${faturas.join(", ")}.\n\nSem a autorização, o dinheiro não volta ao cliente.${assinatura}`,
   };
 }
+
+/** Lembrete diário (RF-35, DESIGN_SPEC §5.5): só a quantidade e o link; nada de nome de cliente, CPF ou valor. */
+export function emailLembrete(nome: string, escritorio: string, qtd: number, urlCobrar: string, urlAvisos: string) {
+  const titulo = `${qtd} ${qtd === 1 ? "cobrança" : "cobranças"} para hoje`;
+  return {
+    assunto: titulo,
+    texto:
+      `Olá, ${nome}!\n\nVocê tem ${titulo.replace(" para hoje", "")} vencidas ou para hoje em ${escritorio}. Abra Cobrar hoje:\n${urlCobrar}\n\n` +
+      `Para não receber mais este e-mail, desligue em Avisos no app:\n${urlAvisos}${assinatura}`,
+  };
+}

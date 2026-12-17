@@ -100,7 +100,7 @@ Os valores secretos (os quatro primeiros e o último, porque as strings de conex
 | `ASAAS_API_KEY` | segredo do Worker (fase 4) | chave da conta Asaas do CNPJ fornecedor (P-10); no `development`, a chave do sandbox. Nunca a mesma nos dois |
 | `ASAAS_WEBHOOK_TOKEN` | segredo do Worker (fase 4) | `openssl rand -hex 32`, um valor só da produção e outro só do sandbox; o mesmo valor vai no painel do Asaas, no cadastro do webhook |
 | `VAPID_PUBLIC_KEY` · `VAPID_SUBJECT` | `vars` do `wrangler.jsonc` | chave pública do par VAPID de produção (vazia até o par ser gerado) e `mailto:` do remetente |
-| `VAPID_PRIVATE_KEY` | segredo do Worker (fase 4) | chave privada do par VAPID de produção (o de desenvolvimento é outro par) |
+| `VAPID_PRIVATE_KEY` | segredo do Worker (fase 4) | chave privada do par VAPID de produção, o componente `d` em base64url (o de desenvolvimento é outro par). Gerar com `pnpm vapid:gerar`, no seu terminal: a pública vai em `VAPID_PUBLIC_KEY` (`vars`), a privada no painel do Worker e no CriptEnv. Trocar o par obriga cada aparelho a ativar o push de novo |
 
 Para levar os valores ao Cloudflare:
 
