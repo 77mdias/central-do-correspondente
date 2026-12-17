@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { setSessionCookie } from "better-auth/cookies";
 import { twoFactor } from "better-auth/plugins";
 import { logAuth, registrarErro } from "./log";
 import type { Pool } from "pg";
@@ -15,6 +16,8 @@ export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, syst
   const app = env.APP_URL.replace(/\/$/, "");
   // confirmação do cadastro do segundo fator em andamento (verify-totp com sessão e sem segundo fator), por pedido
   const cadastros = new WeakMap<object, string>();
+  // e-mail confirmado agora neste pedido (id do usuário), para entrarAposConfirmar
+  const confirmados = new WeakMap<Request, string>();
   return betterAuth({
     baseURL: app,
     secret: env.BETTER_AUTH_SECRET,
@@ -46,8 +49,11 @@ export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, syst
     emailVerification: {
       sendOnSignUp: true,
       sendOnSignIn: true,
-      // sem login automático: quem pré-cadastrou o e-mail de outra pessoa não ganha a conta quando ela confirma
+      // o login automático do Better Auth vale para qualquer navegador; o nosso só no do cadastro (entrarAposConfirmar)
       autoSignInAfterVerification: false,
+      afterEmailVerification: async (user, request) => {
+        if (request) confirmados.set(request, user.id);
+      },
       sendVerificationEmail: async ({ user, url }) => {
         // quem entra pelo convite tem o e-mail confirmado pelo próprio link do convite
         if (await temConviteAberto(system, user.email, user.createdAt)) return;
@@ -77,6 +83,8 @@ export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, syst
         return { context: { body: { ...ctx.body, trustDevice: false } } };
       }),
       after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/sign-up/email") return marcarCadastro(ctx);
+        if (ctx.path === "/verify-email") return entrarAposConfirmar(ctx, ctx.request && confirmados.get(ctx.request));
         if (ctx.path.startsWith("/two-factor/verify-")) await logarTrava(ctx, system);
         // cadastro confirmado: a sessão nova fica e as outras caem (inclusive as abertas antes do segundo fator)
         const id = cadastros.get(ctx.context);
@@ -124,6 +132,32 @@ export function criarAuth(env: Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET">, syst
 export type Auth = ReturnType<typeof criarAuth>;
 
 type CtxAuth = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+
+// D-46: confirmar o e-mail no mesmo navegador do cadastro já entra no app. Em outro navegador, não: quem cadastrou o
+// e-mail de outra pessoa (e sabe a senha) não pode deixá-la usando uma conta que ele também acessa
+// 1 h: a validade do link de confirmação
+const cookieCadastro = (ctx: CtxAuth) => ctx.context.createAuthCookie("cadastro", { maxAge: 3600 });
+
+/** Marca o navegador do cadastro com o id do usuário, assinado. E-mail já existente recebe o id fictício do Better Auth. */
+async function marcarCadastro(ctx: CtxAuth): Promise<void> {
+  const id = (ctx.context.returned as { user?: { id?: unknown } } | undefined)?.user?.id;
+  if (typeof id !== "string") return;
+  const c = cookieCadastro(ctx);
+  await ctx.setSignedCookie(c.name, id, ctx.context.secret, c.attributes);
+}
+
+/** E-mail confirmado neste pedido, no navegador marcado no cadastro do mesmo usuário: abre a sessão. */
+async function entrarAposConfirmar(ctx: CtxAuth, confirmado: string | undefined): Promise<void> {
+  if (!confirmado) return;
+  const c = cookieCadastro(ctx);
+  if ((await ctx.getSignedCookie(c.name, ctx.context.secret)) !== confirmado) return;
+  const usuario = await ctx.context.internalAdapter.findUserById(confirmado);
+  // conta com segundo fator nunca entra sem o código (hoje só existe em conta antiga, que não chega aqui)
+  if (!usuario || (usuario as { twoFactorEnabled?: boolean | null }).twoFactorEnabled) return;
+  const sessao = await ctx.context.internalAdapter.createSession(usuario.id);
+  await setSessionCookie(ctx, { session: sessao, user: usuario });
+  ctx.setCookie(c.name, "", { ...c.attributes, maxAge: 0 });
+}
 
 /**
  * Log da trava do segundo fator (para o alerta): no código errado que trava a conta e em cada tentativa recusada

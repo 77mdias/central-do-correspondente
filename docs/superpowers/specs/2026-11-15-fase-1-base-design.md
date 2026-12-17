@@ -143,7 +143,7 @@ São três papéis no Postgres, como no AtelieSys:
 *Revisto em 15/11/2026, ao planejar: sai o plugin `organization`.* Com a regra de que o navegador só usa a sessão, o plugin sobraria quase todo desligado e ainda exigiria mapear tabelas e travar campos. O AtelieSys já resolve equipe e convites com tabelas próprias sobre o Better Auth 1.7.16, e este projeto segue esse padrão.
 
 - Versão exata **1.7.16**, com a mesma configuração de e-mail e senha do AtelieSys:
-  - e-mail confirmado obrigatório, sem login automático ao confirmar;
+  - e-mail confirmado obrigatório, sem login automático ao confirmar (mudou na D-46: entra direto só no navegador do cadastro);
   - aviso para quem tenta se cadastrar com e-mail que já tem conta (`onExistingUserSignUp`);
   - limite de tentativas guardado no banco;
   - uuid como id.

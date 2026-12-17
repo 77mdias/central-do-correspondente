@@ -2,7 +2,7 @@ import { TERMOS_VERSAO } from "../../src/regras/planos";
 import { criarCenario, linha, poolSystem } from "../db/ajudantes";
 import type { Eu } from "../../src/tipos-api";
 import { emailContaExistente } from "../../worker/emails";
-import { appDeTeste, criarUsuarioVerificado, entrar } from "./ajudantes";
+import { appDeTeste, cookieDe, criarUsuarioVerificado, entrar } from "./ajudantes";
 
 beforeEach(async () => {
   await criarCenario();
@@ -88,4 +88,43 @@ test("/api/eu não lista escritório de membro desativado", async () => {
   expect(((await (await req("/api/eu", { cookie })).json()) as Eu).escritorios).toHaveLength(1);
   await poolSystem.query("update membros set status = 'desativado' where usuario_id = $1", [id]);
   expect(((await (await req("/api/eu", { cookie })).json()) as Eu).escritorios).toHaveLength(0);
+});
+
+/** Link de confirmação do e-mail, como caminho do app. */
+const linkConfirmacao = (texto: string) => {
+  const u = new URL(/https?:\/\/\S*verify-email\S*/.exec(texto)![0]);
+  return u.pathname + u.search;
+};
+const temSessao = (r: Response) => r.headers.getSetCookie().some((c) => c.startsWith("better-auth.session_token=") && !/max-age=0/i.test(c));
+
+test("D-46: confirmar o e-mail no navegador do cadastro já entra no app", async () => {
+  const { req, emails } = appDeTeste();
+  const cadastro = await req("/api/cadastro", { body: novo });
+  const marca = cookieDe(cadastro);
+  expect(marca).toContain("better-auth.cadastro=");
+  const r = await req(linkConfirmacao(emails[0]!.texto), { cookie: marca });
+  expect(r.status).toBe(302);
+  expect(r.headers.get("location")).toBe("/entrar?confirmado=1");
+  expect(temSessao(r)).toBe(true);
+  const eu = await req("/api/eu", { cookie: cookieDe(r) });
+  expect(eu.status).toBe(200);
+  expect(((await eu.json()) as Eu).escritorios).toHaveLength(1);
+});
+
+test("D-46: confirmar em outro navegador só confirma, sem sessão (nem com a marca de outro cadastro)", async () => {
+  const { req, emails } = appDeTeste();
+  await req("/api/cadastro", { body: novo });
+  const outra = cookieDe(await req("/api/cadastro", { body: { ...novo, email: "outra@x.com" } }));
+  const r = await req(linkConfirmacao(emails[0]!.texto), { cookie: outra });
+  expect(r.status).toBe(302);
+  expect(r.headers.get("location")).toBe("/entrar?confirmado=1");
+  expect(temSessao(r)).toBe(false);
+  expect(await linha(`select "emailVerified" as v from "user" where email = 'gestora@x.com'`)).toEqual({ v: true });
+});
+
+test("D-46: e-mail já existente recebe a mesma marca de navegador (a resposta não revela a conta)", async () => {
+  const { req } = appDeTeste();
+  await criarUsuarioVerificado("gestora@x.com", "senha-forte-1", "Gestora");
+  const r = await req("/api/cadastro", { body: novo });
+  expect(cookieDe(r)).toContain("better-auth.cadastro=");
 });

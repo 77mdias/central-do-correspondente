@@ -281,14 +281,14 @@ export function ConteudoAssinatura({ escritorio }: { escritorio: EscritorioConta
 type FormaPagamento = (typeof FORMAS_PAGAMENTO)[number];
 
 /** Cartão ou Pix (D-44: sem boleto). A forma vai para a assinatura e para a fatura em aberto no Asaas. */
-function EscolhaForma({ forma, aoMudar }: { forma: FormaPagamento; aoMudar: (f: FormaPagamento) => void }) {
+function EscolhaForma({ forma, aoMudar, travada = false }: { forma: FormaPagamento; aoMudar: (f: FormaPagamento) => void; travada?: boolean }) {
   const nome = useId();
   const opcoes: { valor: FormaPagamento; rotulo: string; dica: string }[] = [
     { valor: "cartao", rotulo: "Cartão de crédito", dica: "cobrado sozinho todo mês" },
     { valor: "pix", rotulo: "Pix", dica: "uma fatura com QR Code a cada mês" },
   ];
   return (
-    <fieldset className="flex flex-col gap-1">
+    <fieldset disabled={travada} className="flex flex-col gap-1 disabled:opacity-60">
       <legend className="mb-1 text-sm font-medium text-texto">Forma de pagamento</legend>
       {opcoes.map((o) => (
         <label key={o.valor} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-texto">
@@ -329,10 +329,32 @@ function PassoPagamento({
     if (status !== "pendente") aoConfirmar();
   }, [status]); // eslint-disable-line react-hooks/exhaustive-deps -- só quando o status muda
 
+  const faturaAberta = () => {
+    setEsperando(true);
+    // já pagou antes: é a volta depois de um cancelamento
+    registrar("fatura_aberta", { motivo: a.primeiroPagamentoEm ? "reativacao" : "primeira" }, contaId);
+  };
   const pagar = useMutation({
     mutationFn: () => chamarAssinatura(esquemaFaturaUrl, `/api/contas/${contaId}/assinatura`, { body: { forma } }),
     onSuccess: (r) => setUrl(r.faturaUrl),
   });
+  const abrirPagamento = () => {
+    // a aba abre já no clique: aberta só depois da resposta do servidor, o navegador a bloqueia como pop-up
+    const aba = window.open("", "_blank");
+    if (aba) {
+      aba.opener = null;
+      aba.document.title = "Abrindo o pagamento…";
+      aba.document.body.textContent = "Abrindo a página de pagamento do Asaas…";
+    }
+    pagar.mutate(undefined, {
+      onSuccess: (r) => {
+        if (!aba || aba.closed) return; // bloqueada ou fechada: fica o link "Pagar" para clicar
+        aba.location.href = r.faturaUrl;
+        faturaAberta();
+      },
+      onError: () => aba?.close(),
+    });
+  };
   const conferir = useMutation({
     mutationFn: () => chamarAssinatura(esquemaStatusAssinatura, `/api/contas/${contaId}/assinatura/conferir`, { method: "POST" }),
     onSuccess: (r) => {
@@ -369,6 +391,7 @@ function PassoPagamento({
       <div className="flex flex-col gap-3">
         <EscolhaForma
           forma={forma}
+          travada={pagar.isPending} // a resposta em andamento vale para a forma do pedido
           aoMudar={(f) => {
             setForma(f);
             setUrl(undefined); // o link pedido valia para a outra forma
@@ -377,25 +400,18 @@ function PassoPagamento({
         {pagar.isError && (
           <Aviso tom="erro" className="flex flex-col items-start gap-2">
             {erroPagamento(pagar.error)}
-            <Botao variante="secundario" onClick={() => pagar.mutate()}>
+            <Botao variante="secundario" onClick={abrirPagamento}>
               Tentar de novo
             </Botao>
           </Aviso>
         )}
         <div className="flex flex-col gap-2 sm:flex-row">
           {url ? (
-            <LinkAsaas
-              url={url}
-              aoAbrir={() => {
-                setEsperando(true);
-                // já pagou antes: é a volta depois de um cancelamento
-                registrar("fatura_aberta", { motivo: a.primeiroPagamentoEm ? "reativacao" : "primeira" }, contaId);
-              }}
-            >
+            <LinkAsaas url={url} aoAbrir={faturaAberta}>
               Pagar {valor}
             </LinkAsaas>
           ) : (
-            <Botao carregando={pagar.isPending} onClick={() => pagar.mutate()}>
+            <Botao carregando={pagar.isPending} onClick={abrirPagamento}>
               {pagar.isPending ? "Preparando o pagamento…" : `Pagar ${valor}`}
             </Botao>
           )}
@@ -403,7 +419,7 @@ function PassoPagamento({
             Já paguei
           </Botao>
         </div>
-        {url && !esperando && <p className="text-sm text-texto-2">A página de pagamento do Asaas abre em nova aba.</p>}
+        {url && !esperando && <p className="text-sm text-texto-2">O navegador não abriu a página do Asaas sozinho. Toque em Pagar para abrir.</p>}
         <p className="text-sm text-texto-2">Pix e cartão liberam em poucos minutos.</p>
         {esperando && <Aviso tom="info">Assim que o Asaas confirmar o pagamento, esta tela muda sozinha.</Aviso>}
         {semConfirmacao && <Aviso tom="atencao">{semConfirmacao}</Aviso>}

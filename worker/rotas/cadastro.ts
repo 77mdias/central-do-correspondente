@@ -57,6 +57,8 @@ rotasCadastro.post("/cadastro", async (c) => {
   );
   if (r.status === 429) return c.json({ erro: "muitas_tentativas" }, 429);
   if (!r.ok) return c.json({ erro: "validacao", campos: ["senha"] }, 400);
+  // marca do navegador do cadastro (D-46), para e-mail novo e existente: a resposta continua a mesma
+  for (const cookie of r.headers.getSetCookie()) c.header("set-cookie", cookie, { append: true });
   const { user } = (await r.json()) as { user: { id: string } };
   // e-mail existente: o Better Auth devolve um usuário fictício, que não está no banco
   const novo = await c.var.pools.system.query(
