@@ -5,7 +5,9 @@ import { api } from "@/api";
 import { authCliente } from "@/auth-cliente";
 import { Aviso, Botao, TelaSimples } from "@/componentes/ui";
 import { chaves, sessaoProvavel } from "@/consultas";
+import { formatarReais } from "@/regras/dinheiro";
 import { FORNECEDOR } from "@/regras/fornecedor";
+import { PLANOS } from "@/regras/planos";
 
 /**
  * RF-67: quem aceitou uma versão anterior dos termos aceita a atual antes de continuar.
@@ -29,11 +31,14 @@ export function TermosAtualizados() {
   return (
     <TelaSimples titulo="Termos atualizados">
       <p className="text-sm text-texto-2">
-        Os Termos de Uso e a Política de Privacidade mudaram para a cobrança da assinatura. Leia e confirme o aceite para continuar. O que é
-        novo:
+        Os Termos de Uso e a Política de Privacidade mudaram. Leia e confirme o aceite para continuar. O que vale agora:
       </p>
       <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-texto-2">
-        <li>Quem vende: {FORNECEDOR.razaoSocial}, CNPJ {FORNECEDOR.cnpj}. Cobrança mensal pelo Asaas (cartão, Pix ou boleto), sem fidelidade.</li>
+        <li>Quem vende: {FORNECEDOR.razaoSocial}, CNPJ {FORNECEDOR.cnpj}. Cobrança mensal pelo Asaas, por cartão ou Pix, sem fidelidade.</li>
+        <li>
+          Preços: {PLANOS.simples.nome} {formatarReais(PLANOS.simples.precoCentavos)} e {PLANOS.com_corretores.nome}{" "}
+          {formatarReais(PLANOS.com_corretores.precoCentavos)} por mês.
+        </li>
         <li>Com fatura vencida há mais de 7 dias, a conta fica só leitura. Depois de 90 dias em só leitura, ou 90 dias depois do fim de uma cortesia sem assinatura, ela é cancelada, com aviso por e-mail.</li>
         <li>Depois do cancelamento, são 90 dias para exportar os dados; então eles são apagados.</li>
         <li>Desistência com devolução integral em até 7 dias do primeiro pagamento.</li>

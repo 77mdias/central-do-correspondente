@@ -480,7 +480,7 @@ const FormularioCadastro = memo(function FormularioCadastro() {
           </div>
         </div>
         <p className="text-sm text-[#4a4a4a]">
-          {PLANOS[plano].nome}: {formatarReais(PLANOS[plano].precoCentavos)} por mês, renovação automática · Cartão, Pix ou boleto
+          {PLANOS[plano].nome}: {formatarReais(PLANOS[plano].precoCentavos)} por mês, renovação automática · Cartão ou Pix
         </p>
         <ResumoContrato plano={plano} recolhivel className="text-left" />
         <Botao type="submit" carregando={enviando} className="mt-1" onClick={() => registrar("venda_assinar_clicado", { plano })}>

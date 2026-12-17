@@ -125,7 +125,7 @@ export function Termos() {
         <Lista>
           <li>A assinatura é <strong className="text-texto">mensal e se renova automaticamente</strong> até você cancelar. Não há fidelidade nem multa.</li>
           <li>
-            A cobrança é feita pelo <strong className="text-texto">Asaas</strong>, por cartão de crédito, Pix ou boleto. No cartão, a cobrança mensal é
+            A cobrança é feita pelo <strong className="text-texto">Asaas</strong>, por cartão de crédito ou Pix. No cartão, a cobrança mensal é
             automática no mesmo cartão. Não guardamos dados de cartão.
           </li>
           <li>
@@ -178,8 +178,7 @@ export function Termos() {
         <p>
           Você pode desistir em até <strong className="text-texto">7 dias</strong> contados da confirmação do primeiro pagamento, pela tela{" "}
           <strong className="text-texto">Assinatura</strong> ou pelo e-mail de suporte; vale a data do pedido. A assinatura é cancelada e o valor pago é{" "}
-          <strong className="text-texto">devolvido integralmente</strong> pelo Asaas: no cartão, por estorno na fatura; no Pix, para a conta que pagou;
-          no boleto, por um link do Asaas em que você informa a conta que recebe a devolução (Código de Defesa do Consumidor, art. 49; Decreto
+          <strong className="text-texto">devolvido integralmente</strong> pelo Asaas: no cartão, por estorno na fatura; no Pix, para a conta que pagou (Código de Defesa do Consumidor, art. 49; Decreto
           7.962/2013). Confirmamos o recebimento do pedido por e-mail na hora.
         </p>
       </Secao>
@@ -305,7 +304,7 @@ export function Privacidade() {
         <Tabela
           cabecalho={["Empresa", "Função", "Dados", "Onde"]}
           linhas={[
-            ["Asaas Gestão Financeira", "Cobrança (cartão, Pix, boleto)", "Nome, CPF/CNPJ e e-mail do titular da assinatura", "Brasil"],
+            ["Asaas Gestão Financeira", "Cobrança (cartão e Pix)", "Nome, CPF/CNPJ e e-mail do titular da assinatura", "Brasil"],
             ["Supabase", "Banco de dados e arquivos", "Todos os dados do app", "São Paulo, Brasil"],
             ["Cloudflare", "Hospedagem do app e rede", "Dados em trânsito", "Rede global"],
             ["Resend", "Envio de e-mails do serviço", "E-mail e conteúdo da mensagem (sem dados de clientes do escritório)", "Envio em São Paulo; empresa nos EUA"],

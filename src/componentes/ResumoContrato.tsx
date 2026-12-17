@@ -49,7 +49,7 @@ export function ResumoContrato({ plano, recolhivel = false, className }: { plano
         <strong className="font-medium text-texto">Valor:</strong> {valor}, cobrado todo mês no mesmo dia, até você cancelar.
       </li>
       <li>
-        <strong className="font-medium text-texto">Pagamento:</strong> cartão de crédito, Pix ou boleto, na página segura do Asaas.
+        <strong className="font-medium text-texto">Pagamento:</strong> cartão de crédito ou Pix, na página segura do Asaas.
       </li>
       <li>
         <strong className="font-medium text-texto">Cancelamento:</strong> a qualquer momento, na tela Assinatura, sem multa. Você usa até o fim do mês

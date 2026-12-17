@@ -130,7 +130,7 @@ export function CriarEscritorio() {
         <Botao type="submit" carregando={enviando}>
           {enviando ? "Criando sua conta…" : logado ? "Criar escritório e continuar" : "Criar conta e continuar"}
         </Botao>
-        <p className="text-sm text-texto-2">Você paga no próximo passo, por cartão, Pix ou boleto. Pode cancelar quando quiser.</p>
+        <p className="text-sm text-texto-2">Você paga no próximo passo, por cartão ou Pix. Pode cancelar quando quiser.</p>
       </form>
       {!logado && (
         <p className="text-sm text-texto-2">
