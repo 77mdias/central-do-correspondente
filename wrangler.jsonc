@@ -70,15 +70,15 @@
         "S3_REGIAO": "sa-east-1", // a região do projeto Supabase (a assinatura S3 precisa bater)
         "S3_BUCKET": "documentos",
         "ASAAS_API_URL": "https://api.asaas.com/v3",
-        // chave VAPID pública do par de produção (vazia até o par ser gerado, PR 8)
-        "VAPID_PUBLIC_KEY": "",
+        // chave VAPID pública do par de produção (gerada por pnpm vapid:gerar em 2026-12-17; a privada é segredo)
+        "VAPID_PUBLIC_KEY": "BBuhGEHYUvt3fQZkte1NuB3qbonTJ0edMaaAikVBecXtznKL549lMplw8rFYYVF0Zx_BAJUFtDquZ0IxRjFmFFs",
         "VAPID_SUBJECT": "mailto:nao-responda@central-correspondente.wdias.tech"
       },
       // sem BETTER_AUTH_SECRET o Better Auth cai numa chave padrão pública: o deploy tem que falhar.
       // EMAIL_API_KEY é a chave da Resend: sem ela não há confirmação de cadastro nem convite.
       // As chaves S3 do Supabase: sem elas não há anexos. As do Asaas (gravadas em 2026-12-15): sem elas não há cobrança
-      // nem webhook. VAPID_PRIVATE_KEY entra quando o par de produção for gerado (PR 8).
-      "secrets": { "required": ["BETTER_AUTH_SECRET", "EMAIL_API_KEY", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "ASAAS_API_KEY", "ASAAS_WEBHOOK_TOKEN"] },
+      // nem webhook. VAPID_PRIVATE_KEY (gravada em 2026-12-17): sem ela, o lembrete por push não sai.
+      "secrets": { "required": ["BETTER_AUTH_SECRET", "EMAIL_API_KEY", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "ASAAS_API_KEY", "ASAAS_WEBHOOK_TOKEN", "VAPID_PRIVATE_KEY"] },
       // 6h UTC = 3h de Brasília: rotina de anexos (RF-27); 11h UTC = 8h de Brasília: lembrete diário (RF-35, PR 8).
       // O scheduled do worker/index.ts escolhe a rotina pelo cron.
       "triggers": { "crons": ["0 6 * * *", "0 11 * * *"] }
