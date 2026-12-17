@@ -309,7 +309,7 @@ function PassoPagamento({
       registrar("ja_paguei_clicado", { resultado: r.status === "pendente" ? "pendente" : "confirmado" }, contaId);
       if (r.status === "pendente")
         setSemConfirmacao(
-          "Ainda não recebemos a confirmação. Se pagou por boleto, pode levar até 3 dias úteis. Se pagou por Pix ou cartão, espere alguns minutos e confira de novo.",
+          "Ainda não recebemos a confirmação. Espere alguns minutos e confira de novo.",
         );
       else aoConfirmar();
     },
@@ -334,7 +334,7 @@ function PassoPagamento({
         <p className="text-sm text-texto">
           Plano {PLANOS[a.plano].nome} · <span className="font-mono-tabular">{valor}</span> por mês
         </p>
-        <p className="text-sm text-texto-2">Cartão de crédito · Pix · Boleto</p>
+        <p className="text-sm text-texto-2">Cartão de crédito · Pix</p>
       </div>
       <ResumoContrato plano={a.plano} />
       <div className="flex flex-col gap-3">
@@ -368,7 +368,7 @@ function PassoPagamento({
           </Botao>
         </div>
         {url && !esperando && <p className="text-sm text-texto-2">A página de pagamento do Asaas abre em nova aba.</p>}
-        <p className="text-sm text-texto-2">Pix e cartão liberam em poucos minutos. Boleto leva até 3 dias úteis depois de pago.</p>
+        <p className="text-sm text-texto-2">Pix e cartão liberam em poucos minutos.</p>
         {esperando && <Aviso tom="info">Assim que o Asaas confirmar o pagamento, esta tela muda sozinha.</Aviso>}
         {semConfirmacao && <Aviso tom="atencao">{semConfirmacao}</Aviso>}
       </div>
@@ -691,8 +691,8 @@ export function DialogoDesistir({
       }
     >
       <p>
-        A assinatura é cancelada agora e devolvemos os {valor} pagos: no cartão e no Pix, pelo mesmo meio de pagamento; no boleto, o Asaas pede a conta
-        para a devolução direto a você. O escritório fica em modo leitura a partir de agora; os dados continuam aqui por 90 dias.
+        A assinatura é cancelada agora e devolvemos os {valor} pagos: pelo mesmo meio de pagamento (cartão ou
+        Pix). O escritório fica em modo leitura a partir de agora; os dados continuam aqui por 90 dias.
       </p>
       {desistir.isError && <Aviso tom="erro">Não foi possível registrar a desistência agora. Nada mudou. Tente de novo ou fale com o suporte.</Aviso>}
     </Dialogo>

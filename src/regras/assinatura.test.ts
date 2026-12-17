@@ -100,6 +100,7 @@ describe("conversão em cancelada (§3.7)", () => {
   });
 
   test("versões novas também valem", () => {
+    expect(aceitouConversao("2026-12-v3")).toBe(true);
     expect(aceitouConversao("2027-03-v1")).toBe(true);
     expect(aceitouConversao("2026-11-v9")).toBe(false);
   });

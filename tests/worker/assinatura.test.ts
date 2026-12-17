@@ -55,7 +55,7 @@ describe("pagar (POST …/assinatura, RF-70)", () => {
     const cliente = [...t.falso.clientes.values()][0]!;
     expect(Object.keys(cliente).sort()).toEqual(["cpfCnpj", "email", "externalReference", "id", "name"]); // sem telefone nem endereço
     expect(cliente).toMatchObject({ cpfCnpj: "12345678909", externalReference: t.conta });
-    expect(t.falso.assinaturaDe(t.conta)).toMatchObject({ billingType: "UNDEFINED", cycle: "MONTHLY", value: 149, nextDueDate: t.hoje, customer: cliente.id });
+    expect(t.falso.assinaturaDe(t.conta)).toMatchObject({ billingType: "UNDEFINED", cycle: "MONTHLY", value: 250, nextDueDate: t.hoje, customer: cliente.id });
 
     const de_novo = (await (await t.post()).json()) as { faturaUrl: string };
     expect(de_novo.faturaUrl).toBe(faturaUrl);
@@ -137,7 +137,7 @@ describe("webhook (G-04)", () => {
     const chamadas = t.falso.chamadas.length;
     expect((await webhook(t, ev)).status).toBe(200);
     expect(t.falso.chamadas.length).toBe(chamadas); // repetido nem relê o Asaas
-    expect(await linha("select count(*)::int as n, min(resultado) as r, min(status) as s, min(valor_centavos)::int as v from eventos_asaas")).toEqual({ n: 1, r: "aplicado", s: "RECEIVED", v: 14900 });
+    expect(await linha("select count(*)::int as n, min(resultado) as r, min(status) as s, min(valor_centavos)::int as v from eventos_asaas")).toEqual({ n: 1, r: "aplicado", s: "RECEIVED", v: 25000 });
     expect((await t.req("/api/eu", { cookie: t.g }).then((r) => r.json()) as { escritorios: { ativa: boolean }[] }).escritorios[0]!.ativa).toBe(true);
   });
 
@@ -248,8 +248,8 @@ describe("troca de plano (RF-74, D-30)", () => {
     const r = await t.post("/plano", { plano: "simples" });
     expect(await r.json()).toEqual({ plano: "simples", desativados: 1 });
     const put = t.falso.chamadas.find((c) => c.metodo === "PUT")!;
-    expect(put.corpo).toEqual({ value: 99 }); // sem updatePendingPayments
-    expect(pendente.value).toBe(149);
+    expect(put.corpo).toEqual({ value: 149 }); // sem updatePendingPayments
+    expect(pendente.value).toBe(250);
     expect((await t.req("/api/eu", { cookie: t.f }).then((x) => x.json()) as { escritorios: unknown[] }).escritorios).toHaveLength(0);
     expect(await linha("select plano from contas where id = $1", [t.conta])).toEqual({ plano: "simples" });
   });
@@ -371,9 +371,9 @@ describe("tela Assinatura (GET)", () => {
     expect(await r.json()).toMatchObject({
       plano: "com_corretores",
       status: "ativa",
-      valorCentavos: 14900,
+      valorCentavos: 25000,
       documentoMascarado: "***.***.*89-09",
-      ultimaFatura: { vencimento: f.dueDate, valorCentavos: 14900, status: "paga", url: f.invoiceUrl },
+      ultimaFatura: { vencimento: f.dueDate, valorCentavos: 25000, status: "paga", url: f.invoiceUrl },
       primeiroPagamentoEm: t.hoje,
       podeDesistir: true,
       estorno: null,

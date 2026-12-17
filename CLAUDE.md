@@ -47,7 +47,7 @@ Multi-escritório e perfis:
 - Funções `security definer`: `meu_usuario_id()`, `meu_perfil(conta)`, `meu_corretor_id(conta)`, `conta_ativa(conta)`, `hoje_br()`.
 - **Funcionária e corretor nunca recebem percentual/remuneração do banco** (RN-17): `contas_config.percentual_atual` e `clientes_remuneracao` com RLS só do gestor.
 - `plano`, `status_assinatura` e `ativa_ate` de `contas`: sem update para `app_user`.
-- Dois planos (D-04, RN-18): **Simples** (R$ 99) só o gestor, corretores só como cadastro, sem login; **Com corretores** (R$ 149) gestor + 1 funcionária + corretores ilimitados. Convite pendente de funcionária conta no limite.
+- Dois planos (D-04, D-44, RN-18): **Simples** (R$ 149) só o gestor, corretores só como cadastro, sem login; **Com corretores** (R$ 250) gestor + 1 funcionária + corretores ilimitados. Convite pendente de funcionária conta no limite.
 - Escrita exige `conta_ativa`: conta `pendente` (recém-cadastrada) ou suspensa fica somente leitura.
 - Convites: token no link, só o hash (sha-256) no banco, 7 dias; aceite pela função `aceitar_convite` (como `app_system`).
 
@@ -59,7 +59,7 @@ RLS comprovada por teste: para cada perfil e para um usuário de **outra conta**
 
 ## Mapa da documentação
 
-- `docs/DECISOES.md` — decisões D-01..D-43 e pendências P-01..P-12 (ler primeiro).
+- `docs/DECISOES.md` — decisões D-01..D-44 e pendências P-01..P-12 (ler primeiro).
 - `docs/SRS.md` — requisitos RF-xx, regras RN-xx, matriz de permissões, RNF. Citar esses códigos em tarefas, commits e testes.
 - `docs/MODELO-DE-DADOS.md` — tipos, tabelas, RLS, gatilhos, views e o mapeamento do JSON do protótipo para o importador (gatilhos RN-07/RN-12 desligados durante a importação).
 - `docs/ARQUITETURA.md` — rotas do Worker, crons, integrações (Asaas idempotente via `eventos_asaas`), ambientes.

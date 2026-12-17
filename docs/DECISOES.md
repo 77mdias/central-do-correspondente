@@ -16,8 +16,8 @@ Formato: cada decisão tem código (D-xx), o que foi decidido e por quê.
 
 **D-04 · Planos e preço:** dois planos por escritório (revisto em 13/11/2026; antes era um plano único de R$ 99,00 com tudo incluído).
 
-- **Simples — R$ 99,00/mês:** só o gestor (1 login). Ele cadastra corretores como origem dos clientes, vê o ranking e manda mensagem pelo WhatsApp, mas os corretores não têm login.
-- **Com corretores — R$ 149,00/mês:** 1 gestor, 1 funcionária e corretores ilimitados com acesso ao portal.
+- **Simples — R$ 149,00/mês** (R$ 99,00 até 16/12/2026; D-44): só o gestor (1 login). Ele cadastra corretores como origem dos clientes, vê o ranking e manda mensagem pelo WhatsApp, mas os corretores não têm login.
+- **Com corretores — R$ 250,00/mês** (R$ 149,00 até 16/12/2026; D-44): 1 gestor, 1 funcionária e corretores ilimitados com acesso ao portal.
 
 Não há segunda funcionária na v1 (bloqueado, sem adicional pago).
 
@@ -107,6 +107,8 @@ Não há segunda funcionária na v1 (bloqueado, sem adicional pago).
 
 **D-43 · Fornecedor e termos v2** (15/12/2026, fecha a P-12 e a parte de quem vende da P-10): a assinatura é vendida pelo MEI dos sócios, **61.750.284 WILLIAM HENRIQUE MOREIRA DIAS**, CNPJ 61.750.284/0001-28, com sede em Presidente Prudente/SP (atividade conferida pelo contador; conta Asaas de produção nesse CNPJ). Os Termos de Uso e a Política de Privacidade passam à versão `2026-12-v2`, aprovada pelos sócios, e todos aceitam de novo no próximo acesso. Na publicação, sem cláusula de limite de responsabilidade (não houve revisão de advogado, e contra consumidor o CDC tende a anular); nota fiscal a pedido, pelo e-mail de suporte. A política promete registro de acesso por 6 meses (Marco Civil, art. 15), feito pela tabela `registros_acesso`; depois da exclusão da conta, o registro fica sem vínculo com e-mail ou escritório (aceito pelo Jean: menos dado pessoal guardado). Contato de suporte e privacidade: central@77mdevseven.tech. Dados do fornecedor em `src/regras/fornecedor.ts`; com eles publicados, a venda abre e a API de produção do Asaas cobra.
 
+**D-44 · Preços novos e pagamento sem boleto** (17/12/2026, decisão do Jean): Simples passa a **R$ 149,00/mês** e Com corretores a **R$ 250,00/mês** (antes R$ 99 e R$ 149); a fonte única é `PLANOS` (`src/regras/planos.ts`). Pagamento só por **cartão ou Pix**: o teste no sandbox mostrou que o Asaas recusa o estorno de boleto quando o cliente não tem celular cadastrado ("o seu cliente não possui um celular válido"), e o app não guarda telefone (decisão de privacidade da fase 4). O boleto sai **desabilitando a forma de pagamento na conta do Asaas** (a assinatura segue com `billingType: UNDEFINED`, que só oferece as formas habilitadas) e de todos os textos. Termos e política passam à versão `2026-12-v3`, com novo aceite. Nenhuma assinatura real existia com os preços antigos. Todo estorno pedido pela API fica no Asaas aguardando autorização de ação crítica no painel (token): a cada desistência, um sócio aprova o estorno no painel do Asaas, senão o dinheiro não volta. Antes do deploy, o boleto precisa estar desligado no painel (produção e sandbox) e nenhuma assinatura criada com o preço antigo pode ficar pendente no Asaas: ela seria reaproveitada no pagamento, com o valor antigo abaixo do menor plano (pagamento marcado como suspeito).
+
 ---
 
 ## Pendências
@@ -117,7 +119,7 @@ Não há segunda funcionária na v1 (bloqueado, sem adicional pago).
 | ~~P-02~~ | ~~Confirmação de envio do WhatsApp~~ | Resolvida: D-39 | — |
 | ~~P-03~~ | ~~Corretor vê o histórico do cliente?~~ | Resolvida: D-41 | — |
 | P-04 | Como a correspondente nova se cadastra | Cadastro feito na fase 1 (D-33). Falta: página de venda → escolha do plano → cadastro → pagamento no Asaas → conta ativa | William |
-| P-05 | Formas de pagamento aceitas no Asaas | Cartão, Pix e boleto | William |
+| ~~P-05~~ | ~~Formas de pagamento aceitas no Asaas~~ | Resolvida: cartão e Pix, sem boleto (D-44) | — |
 | P-06 | Horário do lembrete diário | 8h (horário de Brasília) | William |
 | ~~P-07~~ | ~~Quantos dias antes de apagar anexos avisar~~ | Resolvida: 5 dias (confirmado pelo Jean em 22/11/2026) | — |
 | ~~P-08~~ | ~~Provedor de e-mail~~ | Resolvida: Resend (D-38) | — |

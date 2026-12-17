@@ -7,7 +7,7 @@ Alvo: a landing React em `/` (`src/telas/Landing.tsx`), mantendo o cadastro real
 ## Evidência (o que já existia)
 
 - Produto real: controle de financiamento habitacional para correspondentes bancários. 10 etapas, checklist de 12 documentos, aviso às 08:00, cobrança por link `wa.me` com a confirmação "Enviou?", parados há 7+ dias, portal do corretor (só os próprios clientes), taxa de comissão congelada na assinatura, sigilo por RLS (funcionária e corretor nunca veem percentual nem VGV). Fonte: `docs/SRS.md`, brief do Jean de 2026-11-17.
-- Planos reais: Simples R$ 99 e Com corretores R$ 149 (`src/regras/planos.ts`).
+- Planos reais: Simples R$ 149 e Com corretores R$ 250 (`src/regras/planos.ts`, D-44).
 - Marca: Mesa de Controle Editorial. Host Grotesk + JetBrains Mono, fundo branco, azul `#1a4be0`, painel escuro do gestor (`#0a0a0a`, azul `#6798ff`), logo vetorizada.
 - Regras do Jean que continuam valendo: sem roxo, sem glow, sem 3D/tilt, movimento seco, `prefers-reduced-motion` legível, nunca citar "Caixa" no nome nem prometer integração com portais da Caixa ou envio automático no WhatsApp.
 - Fotos em `public/images` são de banco de imagens (mesa, notebook, caneta). Não entram: esta gramática proíbe fotografia de fundo e o argumento é o produto.
@@ -117,7 +117,7 @@ Não verificado: aparelho real (iPhone/Android), Safari, leitor de tela.
 ## Revisão do Jean (2026-11-17): "muito espaço em branco"
 
 O Jean achou as vistas vazias e pediu que a landing detalhe o que o produto oferece. Conteúdo real acrescentado, sem números inventados:
-- Hero: botão "Assinar plano" com o preço a partir de R$ 99, lista "Cobrar hoje" no painel e a faixa com os 6 recursos (10 etapas, 12 documentos, 08:00, wa.me, portal, taxa congelada). Abaixo de 1024 px a faixa vai para logo depois do hero.
+- Hero: botão "Assinar plano" com o preço a partir de R$ 149, lista "Cobrar hoje" no painel e a faixa com os 6 recursos (10 etapas, 12 documentos, 08:00, wa.me, portal, taxa congelada). Abaixo de 1024 px a faixa vai para logo depois do hero.
 - Cobranças: os 3 passos da cobrança sob o trilho (no celular só número e título).
 - Ficha: nomes das etapas (RN-01) e três regras: convite de 7 dias, anexo marca o documento, PDFs apagados 30 dias depois da assinatura.
 - Antes do pico: a agenda da tarde e o que a assinatura faz (no lugar do silêncio quase vazio).

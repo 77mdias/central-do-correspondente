@@ -113,7 +113,7 @@ Perfis: **G** gestor · **F** funcionária · **C** corretor.
 
 | Código | Requisito | Origem |
 |---|---|---|
-| RF-70 | Criar cliente e assinatura recorrente no Asaas para a conta, no valor do plano: Simples R$ 99,00/mês, Com corretores R$ 149,00/mês | Novo |
+| RF-70 | Criar cliente e assinatura recorrente no Asaas para a conta, no valor do plano: Simples R$ 149,00/mês, Com corretores R$ 250,00/mês (D-44) | Novo |
 | RF-71 | Receber webhook do Asaas e atualizar o status da conta (ativa, em atraso, suspensa, cancelada) | Novo |
 | RF-72 | Tela de assinatura para o gestor: plano, status, próximo vencimento e link da fatura | Novo |
 | RF-73 | Conta suspensa fica somente leitura para todos os perfis, com aviso fixo | Novo |

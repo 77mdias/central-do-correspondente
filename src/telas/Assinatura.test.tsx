@@ -44,10 +44,10 @@ const tela = (a: Partial<Assinatura>, e: Partial<EscritorioConta> = {}) => html(
 test("o fornecedor (P-10) aparece no resumo do contrato e na linha de rodapé", () => {
   const resumo = html(<ResumoContrato plano="simples" />);
   expect(resumo).toContain("Resumo do contrato");
-  expect(resumo).toContain("R$ 99,00 por mês (Simples)");
+  expect(resumo).toContain("R$ 149,00 por mês (Simples)");
   expect(resumo).toContain("Fornecedor:");
   expect(resumo).toContain("61.750.284 WILLIAM HENRIQUE MOREIRA DIAS, CNPJ 61.750.284/0001-28");
-  expect(resumo).toContain("versão 2026-12-v2");
+  expect(resumo).toContain("versão 2026-12-v3");
   const linha = html(<LinhaFornecedor />);
   expect(linha).toContain("Vendido por 61.750.284 WILLIAM HENRIQUE MOREIRA DIAS");
   expect(linha).toContain("Termos de uso");

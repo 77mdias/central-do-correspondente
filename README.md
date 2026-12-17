@@ -20,8 +20,8 @@ Assinatura mensal recorrente no Asaas, por escritório:
 
 | Plano | Preço | Quem entra |
 |---|---|---|
-| **Simples** | R$ 99,00/mês | Só o gestor. Ele cadastra corretores como origem dos clientes, mas os corretores não têm login |
-| **Com corretores** | R$ 149,00/mês | Gestor + 1 funcionária + corretores ilimitados no portal |
+| **Simples** | R$ 149,00/mês | Só o gestor. Ele cadastra corretores como origem dos clientes, mas os corretores não têm login |
+| **Com corretores** | R$ 250,00/mês | Gestor + 1 funcionária + corretores ilimitados no portal |
 
 ## Stack
 
