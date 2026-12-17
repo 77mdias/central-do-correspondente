@@ -26,14 +26,15 @@ As URLs apontam para a rede do compose (`postgres`, `mailpit`).
 | `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_APP` | `postgres://app_user:app_user@postgres:5432/central` |
 | `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_SYSTEM` | `postgres://app_system:app_system@postgres:5432/central` |
 | `DATABASE_URL_OWNER` | `postgres://postgres:postgres@postgres:5432/central?sslmode=disable` |
-| `CLOUDFLARE_API_TOKEN` · `CLOUDFLARE_ACCOUNT_ID` | só no *environment* `production` do GitHub (D-42) | token **customizado**, só desta conta, só com *Account › Workers Scripts › Edit* (o `wrangler.jsonc` não declara `routes`), validade de 6 a 12 meses; acrescentar *Hyperdrive › Read* ou *Account Settings › Read* só se o deploy pedir. Vale tanto quanto o `DATABASE_URL_OWNER`: um Worker publicado com ele lê o banco pelo Hyperdrive `app_system`. O id da conta fica em *Workers & Pages* (coluna da direita) |
 | `EMAIL_API_URL` | `http://mailpit:8025/api/v1/send` |
+| `ASAAS_API_KEY` | chave da conta de **sandbox** do Asaas (*sandbox.asaas.com → Integrações → Chave de API*); nunca a de produção |
+| `ASAAS_WEBHOOK_TOKEN` | `openssl rand -hex 32`, diferente do de produção; o mesmo valor vai no webhook do sandbox, se houver |
 
 ## Como o Worker local recebe os valores
 
 Conferido em 15/11/2026 com wrangler 4.162.0 e `@cloudflare/vite-plugin` 1.69.1:
 
-- **Segredos:** `secrets.required` no `wrangler.jsonc` faz o `vite dev` ler `BETTER_AUTH_SECRET`, `EMAIL_API_URL`, `S3_ACCESS_KEY_ID` e `S3_SECRET_ACCESS_KEY` do `process.env` (segredo fora da lista não chega ao Worker) (log: "Using secrets defined in process.env"). Sem `.dev.vars`.
+- **Segredos:** `secrets.required` no `wrangler.jsonc` faz o `vite dev` ler `BETTER_AUTH_SECRET`, `EMAIL_API_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN` do `process.env` (segredo fora da lista não chega ao Worker) (log: "Using secrets defined in process.env"). Sem `.dev.vars`.
 - **Banco:** o Hyperdrive local usa `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_<BINDING>` (`DB_APP`, `DB_SYSTEM`). Sem essa variável, o `vite dev` não sobe.
 - Os valores não secretos (`APP_URL`, `EMAIL_REMETENTE`) ficam em `vars` no `wrangler.jsonc`.
 
@@ -94,6 +95,7 @@ Os valores secretos (os quatro primeiros e o último, porque as strings de conex
 | `S3_BUCKET` | `vars` do `wrangler.jsonc` | `documentos` |
 | `S3_ACCESS_KEY_ID` · `S3_SECRET_ACCESS_KEY` | segredos do Worker | chave S3 do Supabase (*Storage → S3 Connection → New access key*). Ela dá acesso ao Storage inteiro: fica só no Worker |
 | `DATABASE_URL_OWNER` | CriptEnv e o *environment* `production` do GitHub (D-42), nunca no Worker | conexão do papel `postgres` do Supabase pelo **Session pooler** (`postgres.uxxpbjfshtwgdtcuhrbc@aws-…-sa-east-1.pooler.supabase.com:5432`), para `pnpm db:migrate` e `pnpm conta:liberar`. A *Direct connection* só responde por IPv6 e falha ("network is unreachable") em rede sem IPv6 |
+| `CLOUDFLARE_API_TOKEN` · `CLOUDFLARE_ACCOUNT_ID` | só no *environment* `production` do GitHub (D-42) | token **customizado**, só desta conta, só com *Account › Workers Scripts › Edit* (o `wrangler.jsonc` não declara `routes`), validade de 6 a 12 meses; acrescentar *Hyperdrive › Read* ou *Account Settings › Read* só se o deploy pedir. Vale tanto quanto o `DATABASE_URL_OWNER`: um Worker publicado com ele lê o banco pelo Hyperdrive `app_system`. O id da conta fica em *Workers & Pages* (coluna da direita) |
 | `ASAAS_API_URL` | `vars` do `wrangler.jsonc` | `https://api.asaas.com/v3` (fora da produção: `https://api-sandbox.asaas.com/v3`) |
 | `ASAAS_API_KEY` | segredo do Worker (fase 4) | chave da conta Asaas do CNPJ fornecedor (P-10); no `development`, a chave do sandbox. Nunca a mesma nos dois |
 | `ASAAS_WEBHOOK_TOKEN` | segredo do Worker (fase 4) | `openssl rand -hex 32`, um valor só da produção e outro só do sandbox; o mesmo valor vai no painel do Asaas, no cadastro do webhook |
