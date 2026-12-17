@@ -178,8 +178,8 @@ export function Termos() {
         <p>
           Você pode desistir em até <strong className="text-texto">7 dias</strong> contados da confirmação do primeiro pagamento, pela tela{" "}
           <strong className="text-texto">Assinatura</strong> ou pelo e-mail de suporte; vale a data do pedido. A assinatura é cancelada e o valor pago é{" "}
-          <strong className="text-texto">devolvido integralmente</strong> pelo Asaas: no cartão, por estorno na fatura; no Pix, para a conta que pagou (Código de Defesa do Consumidor, art. 49; Decreto
-          7.962/2013). Confirmamos o recebimento do pedido por e-mail na hora.
+          <strong className="text-texto">devolvido integralmente</strong> (Código de Defesa do Consumidor, art. 49; Decreto 7.962/2013) pelo Asaas: no
+          cartão, por estorno na fatura; no Pix, para a conta que pagou. Confirmamos o recebimento do pedido por e-mail na hora.
         </p>
       </Secao>
 
