@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
+import { useEu } from "@/consultas";
 import { ativarPush, estadoPush } from "@/push";
 import { registrar } from "@/telemetria";
 import { Botao } from "./ui";
@@ -20,18 +21,19 @@ function dispensadoAte(): number {
  * não dispensou nos últimos 30 dias. A permissão do navegador só é pedida depois do clique.
  */
 export function ConvitePush({ contaId }: { contaId: string }) {
+  const usuarioId = useEu().data?.usuario.id;
   const [mostrar, setMostrar] = useState(false);
   const [erro, setErro] = useState(false);
   const [ativando, setAtivando] = useState(false);
 
   useEffect(() => {
-    if (dispensadoAte() > Date.now()) return;
-    void estadoPush().then((e) => {
+    if (!usuarioId || dispensadoAte() > Date.now()) return;
+    void estadoPush(usuarioId).then((e) => {
       if (e !== "desativado") return;
       setMostrar(true);
       registrar("push_convite_exibido", { tela: "cobrar" }, contaId);
     });
-  }, [contaId]);
+  }, [contaId, usuarioId]);
 
   if (!mostrar) return null;
   const dispensar = () => {
@@ -47,7 +49,7 @@ export function ConvitePush({ contaId }: { contaId: string }) {
     setAtivando(true);
     setErro(false);
     try {
-      const e = await ativarPush();
+      const e = await ativarPush(usuarioId!);
       registrar("push_resposta", { resultado: e === "ativado" ? "ativado" : e === "negado" ? "negado" : "dispensado" }, contaId);
       if (e === "ativado" || e === "negado") setMostrar(false);
     } catch {

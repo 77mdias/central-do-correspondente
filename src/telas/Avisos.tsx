@@ -31,9 +31,10 @@ export function Avisos() {
   const [erroPush, setErroPush] = useState<"ativar" | "desativar" | null>(null);
   const [confirmarDesligar, setConfirmarDesligar] = useState(false);
 
+  const usuarioId = eu.data?.usuario.id;
   useEffect(() => {
-    void estadoPush().then(setEstado);
-  }, []);
+    if (usuarioId) void estadoPush(usuarioId).then(setEstado);
+  }, [usuarioId]);
 
   const preferencias = useQuery({
     queryKey: chavePreferencias(conta),
@@ -47,7 +48,7 @@ export function Avisos() {
     },
   });
   const ativar = useMutation({
-    mutationFn: ativarPush,
+    mutationFn: () => ativarPush(usuarioId!),
     onMutate: () => setErroPush(null),
     onSuccess: setEstado,
     onError: () => setErroPush("ativar"),
@@ -92,7 +93,7 @@ export function Avisos() {
             </Botao>
           )}
           {estado === "negado" && (
-            <Botao variante="secundario" onClick={() => void estadoPush().then(setEstado)}>
+            <Botao variante="secundario" onClick={() => usuarioId && void estadoPush(usuarioId).then(setEstado)}>
               Já liberei, conferir
             </Botao>
           )}

@@ -45,18 +45,38 @@ const guardar = (s: PushSubscription) => {
   return api("/api/push/inscrever", { body: { endpoint: json.endpoint, keys: json.keys } });
 };
 
+/** Quem ativou o push neste navegador: num aparelho compartilhado, só essa pessoa tem a inscrição reenviada. */
+const CHAVE_DONO = "cc:push-dono";
+function dono(): string | null {
+  try {
+    return localStorage.getItem(CHAVE_DONO);
+  } catch {
+    return null;
+  }
+}
+function marcarDono(usuarioId: string | null) {
+  try {
+    if (usuarioId) localStorage.setItem(CHAVE_DONO, usuarioId);
+    else localStorage.removeItem(CHAVE_DONO);
+  } catch {
+    // sem armazenamento: o reenvio silencioso não acontece e a pessoa ativa de novo
+  }
+}
+
 /**
- * Estado do push neste aparelho. Se o navegador está inscrito, confere a chave (par VAPID trocado: a inscrição antiga
- * nunca entrega, então é cancelada) e reenvia a inscrição ao servidor em silêncio: cobre o envio que falhou na
- * ativação e o aparelho que passou para outra pessoa da mesma conta (o servidor guarda pelo id da sessão).
+ * Estado do push neste aparelho para `usuarioId`. Se o navegador está inscrito, confere a chave (par VAPID trocado: a
+ * inscrição antiga nunca entrega, então é cancelada) e, se foi esta pessoa que ativou, reenvia a inscrição ao servidor
+ * em silêncio (cobre o envio que falhou na ativação). Inscrição de outra pessoa (navegador compartilhado, sessão que
+ * expirou sem "Sair") conta como desativada: o push só passa a ser desta pessoa se ela clicar em Ativar.
  */
-export async function estadoPush(): Promise<EstadoPush> {
+export async function estadoPush(usuarioId: string): Promise<EstadoPush> {
   const sem = suportado();
   if (sem) return sem;
   if (Notification.permission === "denied") return "negado";
   const reg = await navigator.serviceWorker.getRegistration("/");
   const inscricao = await reg?.pushManager.getSubscription();
   if (!inscricao || Notification.permission !== "granted") return "desativado";
+  if (dono() !== usuarioId) return "desativado";
   try {
     if (!mesmaChave(inscricao, await chaveAtual())) {
       await inscricao.unsubscribe();
@@ -70,7 +90,7 @@ export async function estadoPush(): Promise<EstadoPush> {
 }
 
 /** Pede a permissão, inscreve o aparelho e guarda a inscrição no servidor. Devolve o estado final. */
-export async function ativarPush(): Promise<EstadoPush> {
+export async function ativarPush(usuarioId: string): Promise<EstadoPush> {
   const sem = suportado();
   if (sem) return sem;
   const permissao = await Notification.requestPermission();
@@ -85,6 +105,7 @@ export async function ativarPush(): Promise<EstadoPush> {
   }
   inscricao ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave });
   await guardar(inscricao);
+  marcarDono(usuarioId);
   return "ativado";
 }
 
@@ -100,6 +121,7 @@ export async function desativarPush(): Promise<void> {
   try {
     await api("/api/push/inscrever", { method: "DELETE", body: { endpoint: inscricao.endpoint } });
   } finally {
+    marcarDono(null);
     await inscricao.unsubscribe();
   }
 }
