@@ -109,6 +109,8 @@ Não há segunda funcionária na v1 (bloqueado, sem adicional pago).
 
 **D-44 · Preços novos e pagamento sem boleto** (17/12/2026, decisão do Jean): Simples passa a **R$ 149,00/mês** e Com corretores a **R$ 250,00/mês** (antes R$ 99 e R$ 149); a fonte única é `PLANOS` (`src/regras/planos.ts`). Pagamento só por **cartão ou Pix**: o teste no sandbox mostrou que o Asaas recusa o estorno de boleto quando o cliente não tem celular cadastrado ("o seu cliente não possui um celular válido"), e o app não guarda telefone (decisão de privacidade da fase 4). O boleto sai **pelo próprio app**: antes de pagar, o gestor escolhe cartão ou Pix e a assinatura nasce no Asaas com essa forma (`billingType` `CREDIT_CARD` ou `PIX`, nunca `UNDEFINED`, que ofereceria boleto na fatura); escolher de novo troca a forma da assinatura e da fatura em aberto. Não foi achada na documentação do Asaas uma opção do painel para tirar o boleto da conta inteira. Termos e política passam à versão `2026-12-v3`, com novo aceite. Nenhuma assinatura real existia com os preços antigos. Todo estorno pedido pela API fica no Asaas aguardando autorização de ação crítica no painel (token): a cada desistência, um sócio aprova o estorno no painel do Asaas, senão o dinheiro não volta. Antes do deploy, nenhuma assinatura criada com o preço antigo pode ficar pendente no Asaas: ela seria reaproveitada no pagamento, com o valor antigo abaixo do menor plano (pagamento marcado como suspeito).
 
+**D-45 · Fluxo de entrada, lembrete e código** (17/12/2026, decisões do Jean; fecha a P-04 e a P-06 e parte da P-10): o fluxo da correspondente nova é o que está no ar: página de venda → plano → cadastro → pagamento no Asaas (cartão ou Pix) → conta ativa. O lembrete diário de cobranças (push e e-mail) sai às **8h de Brasília** (cron 11h UTC) e entra agora, sem esperar a primeira venda, com as condições do parecer de segurança (botão de desligar, link de descadastro no e-mail, só a quantidade de cobranças). O código do sistema é de **Jean Carlos Moreira Dias**, que o escreveu e desenvolveu; a divisão da receita e a regra de saída entre os sócios continuam abertas (P-10). Nota fiscal: emitida à mão a cada pedido no começo; a emissão automática do Asaas fica para depois.
+
 ---
 
 ## Pendências
@@ -118,12 +120,12 @@ Não há segunda funcionária na v1 (bloqueado, sem adicional pago).
 | ~~P-01~~ | ~~Nomes dos 12 documentos~~ | Resolvida: copiados do protótipo (22/11/2026), lista em [MODELO-DE-DADOS.md](MODELO-DE-DADOS.md) (`tipos_documento`) | — |
 | ~~P-02~~ | ~~Confirmação de envio do WhatsApp~~ | Resolvida: D-39 | — |
 | ~~P-03~~ | ~~Corretor vê o histórico do cliente?~~ | Resolvida: D-41 | — |
-| P-04 | Como a correspondente nova se cadastra | Cadastro feito na fase 1 (D-33). Falta: página de venda → escolha do plano → cadastro → pagamento no Asaas → conta ativa | William |
+| ~~P-04~~ | ~~Como a correspondente nova se cadastra~~ | Resolvida: D-45 | — |
 | ~~P-05~~ | ~~Formas de pagamento aceitas no Asaas~~ | Resolvida: cartão e Pix, sem boleto (D-44) | — |
-| P-06 | Horário do lembrete diário | 8h (horário de Brasília) | William |
+| ~~P-06~~ | ~~Horário do lembrete diário~~ | Resolvida: D-45 | — |
 | ~~P-07~~ | ~~Quantos dias antes de apagar anexos avisar~~ | Resolvida: 5 dias (confirmado pelo Jean em 22/11/2026) | — |
 | ~~P-08~~ | ~~Provedor de e-mail~~ | Resolvida: Resend (D-38) | — |
 | ~~P-09~~ | ~~Domínio do app~~ | Resolvida: `central-correspondente.wdias.tech` (D-36) | — |
-| P-10 | Acordo por escrito entre os sócios (código, receita, saída) | Quem vende já está decidido (D-43: o MEI dos sócios); falta o acordo escrito | Sócios |
+| P-10 | Acordo por escrito entre os sócios (código, receita, saída) | Quem vende: o MEI (D-43). Código: de Jean Carlos Moreira Dias, que o escreveu (D-45). Faltam receita e saída | Sócios |
 | ~~P-12~~ | ~~Texto real dos termos de uso e da política de privacidade (RF-67)~~ | Resolvida: D-43 | — |
 | ~~P-11~~ | ~~Como tirar os dados do protótipo para o importador (D-24): o protótipo não tem botão de exportar; os dados ficam no banco compartilhado do Artifact e os anexos no armazenamento de arquivos dele~~ | Resolvida: D-40 | — |
