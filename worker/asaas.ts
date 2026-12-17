@@ -12,7 +12,11 @@ export class ErroAsaas extends Error {
   }
 }
 
-export type AssinaturaLida = AssinaturaAsaas & { id: string; customer: string; externalReference: string | null; value: number; nextDueDate: string };
+export type AssinaturaLida = AssinaturaAsaas & { id: string; customer: string; externalReference: string | null; value: number; nextDueDate: string; billingType?: string };
+
+/** Formas que o app pede ao Asaas (D-44: sem boleto). */
+export type FormaAsaas = "CREDIT_CARD" | "PIX";
+export const formaAsaas = (forma: "cartao" | "pix"): FormaAsaas => (forma === "pix" ? "PIX" : "CREDIT_CARD");
 
 const SANDBOX = "api-sandbox.asaas.com";
 const PRODUCAO = "api.asaas.com";
@@ -64,8 +68,20 @@ export function criarAsaas(env: Pick<Env, "ASAAS_API_URL" | "ASAAS_API_KEY">, f:
       const r = await lista<{ id: string; externalReference: string | null }>("buscar_assinatura", `/subscriptions?customer=${q(customer)}&status=ACTIVE`);
       return r.find((s) => s.externalReference === conta)?.id ?? null;
     },
-    async criarAssinatura(a: { customer: string; value: number; nextDueDate: string; externalReference: string; description: string }): Promise<string> {
-      return (await pedir<{ id: string }>("criar_assinatura", "POST", "/subscriptions", { ...a, billingType: "UNDEFINED", cycle: "MONTHLY" }))!.id;
+    /** Forma fixa (CREDIT_CARD ou PIX): com UNDEFINED, a fatura do Asaas ofereceria também o boleto (D-44). */
+    async criarAssinatura(a: {
+      customer: string;
+      value: number;
+      nextDueDate: string;
+      externalReference: string;
+      description: string;
+      billingType: FormaAsaas;
+    }): Promise<string> {
+      return (await pedir<{ id: string }>("criar_assinatura", "POST", "/subscriptions", { ...a, cycle: "MONTHLY" }))!.id;
+    },
+    /** Troca a forma de pagamento de uma fatura em aberto (o cliente escolheu de novo antes de pagar). */
+    async formaDaFatura(id: string, billingType: FormaAsaas): Promise<void> {
+      await pedir("forma_da_fatura", "PUT", `/payments/${q(id)}`, { billingType });
     },
     async assinatura(id: string): Promise<AssinaturaLida> {
       const a = (await pedir<AssinaturaLida>("ler_assinatura", "GET", `/subscriptions/${q(id)}`, undefined, true)) ?? null;
@@ -79,7 +95,7 @@ export function criarAsaas(env: Pick<Env, "ASAAS_API_URL" | "ASAAS_API_KEY">, f:
     async fatura(id: string): Promise<FaturaAsaas & { id: string }> {
       return (await pedir<FaturaAsaas & { id: string }>("ler_fatura", "GET", `/payments/${q(id)}`))!;
     },
-    async atualizarAssinatura(id: string, campos: { value?: number; status?: "ACTIVE" | "INACTIVE"; nextDueDate?: string }): Promise<void> {
+    async atualizarAssinatura(id: string, campos: { value?: number; status?: "ACTIVE" | "INACTIVE"; nextDueDate?: string; billingType?: FormaAsaas }): Promise<void> {
       // sem updatePendingPayments: as faturas já geradas ficam como estão (D-30)
       await pedir("atualizar_assinatura", "PUT", `/subscriptions/${q(id)}`, campos);
     },

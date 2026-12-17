@@ -122,7 +122,12 @@ describe("Assinatura do gestor", () => {
     const u = montar(<ConteudoAssinatura escritorio={pendente} />, euCom(pendente), a);
     expect(nomes().sort()).toEqual(["assinatura_tela_aberta", "pagamento_passo_exibido"]);
     chamadas = [];
-    const link = screen.getByRole("link", { name: /Pagar/ });
+    // D-44: o link só aparece depois do pedido, que leva a forma escolhida (Pix aqui) para a fatura do Asaas
+    rotas["POST /api/contas/c1/assinatura"] = json({ faturaUrl: URL_FATURA });
+    await u.click(screen.getByRole("radio", { name: /Pix/ }));
+    await u.click(screen.getByRole("button", { name: /Pagar/ }));
+    expect(chamadas.find((c) => c.caminho === "/api/contas/c1/assinatura")).toMatchObject({ metodo: "POST", corpo: { forma: "pix" } });
+    const link = await screen.findByRole("link", { name: /Pagar/ });
     link.addEventListener("click", (e) => e.preventDefault()); // o jsdom não navega
     await u.click(link);
     await u.click(screen.getByRole("button", { name: "Já paguei" }));
