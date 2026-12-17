@@ -422,7 +422,7 @@ describe("tela Assinatura (GET)", () => {
       status: "ativa",
       valorCentavos: 25000,
       documentoMascarado: "***.***.*89-09",
-      ultimaFatura: { vencimento: f.dueDate, valorCentavos: 25000, status: "paga", url: f.invoiceUrl },
+      ultimaFatura: { vencimento: f.dueDate, valorCentavos: 25000, status: "paga", url: f.invoiceUrl, forma: "pix" },
       primeiroPagamentoEm: t.hoje,
       podeDesistir: true,
       estorno: null,

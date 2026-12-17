@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { Link, useOutletContext } from "react-router";
 import { api, ErroApi } from "@/api";
 import { OssosFormulario } from "@/componentes/Esqueleto";
@@ -282,6 +282,7 @@ type FormaPagamento = (typeof FORMAS_PAGAMENTO)[number];
 
 /** Cartão ou Pix (D-44: sem boleto). A forma vai para a assinatura e para a fatura em aberto no Asaas. */
 function EscolhaForma({ forma, aoMudar }: { forma: FormaPagamento; aoMudar: (f: FormaPagamento) => void }) {
+  const nome = useId();
   const opcoes: { valor: FormaPagamento; rotulo: string; dica: string }[] = [
     { valor: "cartao", rotulo: "Cartão de crédito", dica: "cobrado sozinho todo mês" },
     { valor: "pix", rotulo: "Pix", dica: "uma fatura com QR Code a cada mês" },
@@ -291,7 +292,7 @@ function EscolhaForma({ forma, aoMudar }: { forma: FormaPagamento; aoMudar: (f: 
       <legend className="mb-1 text-sm font-medium text-texto">Forma de pagamento</legend>
       {opcoes.map((o) => (
         <label key={o.valor} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-texto">
-          <input type="radio" name="forma" value={o.valor} checked={forma === o.valor} onChange={() => aoMudar(o.valor)} className="size-5 accent-acento" />
+          <input type="radio" name={nome} value={o.valor} checked={forma === o.valor} onChange={() => aoMudar(o.valor)} className="size-5 accent-acento" />
           <span>
             {o.rotulo} <span className="text-texto-2">· {o.dica}</span>
           </span>
@@ -316,7 +317,7 @@ function PassoPagamento({
   const contaId = escritorio.contaId;
   // sem link guardado: o pagamento sempre passa pelo pedido, que acerta a forma escolhida na fatura em aberto (D-44)
   const [url, setUrl] = useState<string | undefined>(undefined);
-  const [forma, setForma] = useState<FormaPagamento>("cartao");
+  const [forma, setForma] = useState<FormaPagamento>(a.ultimaFatura?.forma ?? "cartao");
   const [esperando, setEsperando] = useState(false);
   const [semConfirmacao, setSemConfirmacao] = useState("");
   useEffect(() => registrar("pagamento_passo_exibido", { plano: a.plano }, contaId), []); // eslint-disable-line react-hooks/exhaustive-deps -- uma vez por passo aberto
@@ -363,7 +364,6 @@ function PassoPagamento({
         <p className="text-sm text-texto">
           Plano {PLANOS[a.plano].nome} · <span className="font-mono-tabular">{valor}</span> por mês
         </p>
-        <p className="text-sm text-texto-2">Cartão de crédito · Pix</p>
       </div>
       <ResumoContrato plano={a.plano} />
       <div className="flex flex-col gap-3">

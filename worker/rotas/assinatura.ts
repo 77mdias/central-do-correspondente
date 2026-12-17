@@ -98,7 +98,13 @@ rotasAssinatura.get("/contas/:contaId/assinatura", async (c) => {
       proximoVencimento: viva && lida!.assinatura.status === "ACTIVE" ? lida!.assinatura.nextDueDate : null,
       ultimaFatura:
         ultima && linkAsaasSeguro(ultima.invoiceUrl)
-          ? { vencimento: ultima.dueDate, valorCentavos: Math.round(ultima.value * 100), status: statusFatura(ultima, d.hoje), url: ultima.invoiceUrl }
+          ? {
+              vencimento: ultima.dueDate,
+              valorCentavos: Math.round(ultima.value * 100),
+              status: statusFatura(ultima, d.hoje),
+              url: ultima.invoiceUrl,
+              forma: ultima.billingType === "PIX" ? "pix" : ultima.billingType === "CREDIT_CARD" ? "cartao" : null,
+            }
           : null,
       canceladaEm: d.canc ? d.canc.toISOString() : null,
       acessoAte: d.acesso,
@@ -142,8 +148,11 @@ rotasAssinatura.post("/contas/:contaId/assinatura", async (c) => {
       const customer =
         k.customerId ?? (await asaas.clientePorReferencia(conta)) ?? (await asaas.criarCliente({ name: u.nome, cpfCnpj: doc, email: u.email, externalReference: conta }));
       const plano = PLANOS[k.plano];
+      const orfa = await asaas.assinaturaAtivaDaConta(customer, conta);
+      // criada antes de um commit que falhou: segue com a forma escolhida agora
+      if (orfa) await asaas.atualizarAssinatura(orfa, { billingType });
       const id =
-        (await asaas.assinaturaAtivaDaConta(customer, conta)) ??
+        orfa ??
         (await asaas.criarAssinatura({
           customer,
           value: plano.precoCentavos / 100,
