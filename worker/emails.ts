@@ -84,3 +84,13 @@ export function emailDesistencia(nome: string, escritorio: string, data: string,
       `Os dados do escritório continuam disponíveis em modo leitura por 90 dias, para exportar.${assinatura}`,
   };
 }
+
+/** D-44: desistência pedida; o estorno fica no Asaas aguardando a autorização de ação crítica (aos adminSistema). */
+export function emailAutorizarEstorno(escritorio: string, valor: string, faturas: string[]) {
+  return {
+    assunto: `Autorize o estorno de ${valor} no Asaas (${escritorio})`,
+    texto:
+      `O escritório ${escritorio} desistiu da assinatura dentro dos 7 dias. O app pediu ao Asaas o estorno de ${valor}, que fica parado até a autorização de ação crítica no painel do Asaas (token por SMS ou app).\n\n` +
+      `Cobranças: ${faturas.join(", ")}.\n\nSem a autorização, o dinheiro não volta ao cliente.${assinatura}`,
+  };
+}

@@ -325,6 +325,30 @@ describe("desistir com estorno (CDC art. 49)", () => {
     expect(tela).toMatchObject({ estorno: { status: "estornado" }, podeDesistir: false });
   });
 
+  test("avisa os administradores do sistema para autorizar o estorno no Asaas (D-44)", async () => {
+    const t = await montar();
+    const { f } = await assinadaEPaga(t);
+    await poolOwner.query(`update "user" set "adminSistema" = true where id = $1`, [t.gId]);
+    try {
+      const antes = t.emails.length;
+      expect((await t.post("/desistir")).status).toBe(200);
+      const aviso = t.emails.slice(antes).find((x) => x.assunto.startsWith("Autorize o estorno"));
+      expect(aviso?.para).toBe(await linha<{ e: string }>(`select email as e from "user" where id = $1`, [t.gId]).then((x) => x.e));
+      expect(aviso?.texto).toContain(f.id);
+      expect(aviso?.texto).toContain("autorização de ação crítica");
+    } finally {
+      await poolOwner.query(`update "user" set "adminSistema" = false where id = $1`, [t.gId]); // o banco do worker não é zerado entre testes
+    }
+  });
+
+  test("sem administrador do sistema, nenhum aviso de estorno sai", async () => {
+    const t = await montar();
+    await assinadaEPaga(t);
+    const antes = t.emails.length;
+    expect((await t.post("/desistir")).status).toBe(200);
+    expect(t.emails.slice(antes).some((x) => x.assunto.startsWith("Autorize o estorno"))).toBe(false);
+  });
+
   test("confirma o pedido por e-mail ao gestor na hora (Decreto 7.962/2013, art. 5º, §4º)", async () => {
     const t = await montar();
     await assinadaEPaga(t);
@@ -340,7 +364,8 @@ describe("desistir com estorno (CDC art. 49)", () => {
     const { f } = await assinadaEPaga(t, { forma: "BOLETO" });
     const r = (await (await t.post("/desistir")).json()) as { estorno: { url: string } };
     expect(r.estorno.url).toBe(`https://www.asaas.com/refund/${f.id}`);
-    expect(t.emails.at(-1)?.texto).toContain(`https://www.asaas.com/refund/${f.id}`); // o e-mail leva o mesmo link
+    const confirmacao = t.emails.find((x) => x.assunto.startsWith("Recebemos o pedido de desistência"));
+    expect(confirmacao?.texto).toContain(`https://www.asaas.com/refund/${f.id}`); // o e-mail leva o mesmo link
   });
 
   test("depois de 7 dias: 409 fora_do_prazo e nada muda", async () => {
