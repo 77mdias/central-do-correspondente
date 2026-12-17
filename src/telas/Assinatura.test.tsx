@@ -18,7 +18,7 @@ const base: Assinatura = {
   valorCentavos: 14900,
   documentoMascarado: "***.***.789-09",
   proximoVencimento: "2027-01-05",
-  ultimaFatura: { vencimento: "2026-12-05", valorCentavos: 14900, status: "paga", url: URL_FATURA },
+  ultimaFatura: { vencimento: "2026-12-05", valorCentavos: 14900, status: "paga", url: URL_FATURA, forma: "cartao" },
   canceladaEm: null,
   acessoAte: null,
   primeiroPagamentoEm: "2026-12-05",
@@ -68,6 +68,15 @@ test("erro ao pagar: termos pendentes têm texto próprio; o resto, o do Asaas",
   expect(erroPagamento(new Error("rede"))).toMatch(/sistema de pagamento/);
 });
 
+test("A. a escolha começa na forma da fatura em aberto (quem escolheu Pix não volta para cartão sem ver)", () => {
+  const ultima = { vencimento: "2026-12-05", valorCentavos: 14900, status: "em_aberto" as const, url: URL_FATURA };
+  const pix = tela({ status: "pendente", proximoVencimento: null, ultimaFatura: { ...ultima, forma: "pix" } }, { statusAssinatura: "pendente", ativa: false });
+  expect(pix).toMatch(/checked="" value="pix"/);
+  const semForma = tela({ status: "pendente", proximoVencimento: null, ultimaFatura: { ...ultima, forma: null } }, { statusAssinatura: "pendente", ativa: false });
+  expect(semForma).toMatch(/checked="" value="cartao"/);
+  expect(semForma).not.toMatch(/boleto/i);
+});
+
 test("ativa: selo, vencimento, fatura em nova aba, trocar plano e cancelar à vista", () => {
   const h = tela({});
   expect(h).toContain("Próximo vencimento: 05/01/2027");
@@ -86,7 +95,7 @@ test("desistência possível: cartão com o prazo de 7 dias", () => {
 });
 
 test("em atraso e suspensa: pagar a fatura; suspensa não troca de plano", () => {
-  const vencida = { vencimento: "2026-12-05", valorCentavos: 14900, status: "vencida" as const, url: URL_FATURA };
+  const vencida = { vencimento: "2026-12-05", valorCentavos: 14900, status: "vencida" as const, url: URL_FATURA, forma: "pix" as const };
   const atraso = tela({ status: "em_atraso", ultimaFatura: vencida });
   expect(atraso).toContain("Venceu em 05/12/2026. Pague até 12/12/2026 para não ficar em modo leitura.");
   expect(atraso).toContain("Pagar fatura");

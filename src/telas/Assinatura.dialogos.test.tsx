@@ -33,7 +33,7 @@ const base: Assinatura = {
   valorCentavos: 14900,
   documentoMascarado: "***.***.789-09",
   proximoVencimento: "2027-01-05",
-  ultimaFatura: { vencimento: "2026-12-05", valorCentavos: 14900, status: "paga", url: URL_FATURA },
+  ultimaFatura: { vencimento: "2026-12-05", valorCentavos: 14900, status: "paga", url: URL_FATURA, forma: "cartao" },
   canceladaEm: null,
   acessoAte: null,
   primeiroPagamentoEm: "2026-12-05",

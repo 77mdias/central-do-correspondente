@@ -177,6 +177,8 @@ export const STATUS_ESTORNO = z.enum(["em_processamento", "estornado", "recusado
 const estorno = z.object({ status: STATUS_ESTORNO, url: urlAsaas.optional() }); // url: boleto, o pagador informa a conta no Asaas
 
 /** `GET /api/contas/:contaId/assinatura` (só gestor). Datas de calendário em `AAAA-MM-DD`. */
+/** Forma de pagamento escolhida no app (D-44: sem boleto); o Asaas recebe CREDIT_CARD ou PIX. */
+export const FORMAS_PAGAMENTO = ["cartao", "pix"] as const;
 export const esquemaAssinatura = z.object({
   plano: PLANO,
   status: STATUS_ASSINATURA,
@@ -184,7 +186,8 @@ export const esquemaAssinatura = z.object({
   documentoMascarado: z.string(), // CPF/CNPJ do titular, só com os últimos dígitos
   proximoVencimento: diaIso.nullable(),
   ultimaFatura: z
-    .object({ vencimento: diaIso, valorCentavos: centavosInt, status: STATUS_FATURA, url: urlAsaas })
+    // forma: a escolhida para a fatura (cartão ou Pix; nula se o Asaas não disser); a tela de pagamento começa por ela
+    .object({ vencimento: diaIso, valorCentavos: centavosInt, status: STATUS_FATURA, url: urlAsaas, forma: z.enum(FORMAS_PAGAMENTO).nullable() })
     .nullable(),
   canceladaEm: instante.nullable(),
   acessoAte: diaIso.nullable(),
@@ -206,8 +209,6 @@ export const esquemaPlanoTrocado = z.object({ plano: PLANO, desativados: z.int()
 /** Motivo do cancelamento: só lista fechada, nunca texto livre. "Prefiro não dizer" = sem motivo. */
 export const MOTIVOS_CANCELAMENTO = ["preco", "nao_usou", "faltou_recurso", "outro_sistema", "outro"] as const;
 export const esquemaCancelar = z.object({ motivo: z.enum(MOTIVOS_CANCELAMENTO).optional() }).strict();
-/** Forma de pagamento escolhida no app (D-44: sem boleto); o Asaas recebe CREDIT_CARD ou PIX. */
-export const FORMAS_PAGAMENTO = ["cartao", "pix"] as const;
 export const esquemaPagar = z.object({ forma: z.enum(FORMAS_PAGAMENTO) }).strict();
 export const esquemaCancelado = z.object({ acessoAte: diaIso });
 export const esquemaDesistencia = z.object({ estorno });
