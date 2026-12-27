@@ -19,11 +19,7 @@ test("escritório nasce, é liberado e recebe a funcionária", async ({ page, br
   await expect(page.getByText("Enviamos um e-mail para")).toBeVisible();
 
   await page.goto(await ultimoLink(gestora, "verify-email"));
-  await expect(page.getByText("E-mail confirmado")).toBeVisible();
-  await page.getByLabel("E-mail").fill(gestora);
-  await page.getByLabel("Senha").fill("senha-forte-1");
-  await page.getByRole("button", { name: "Entrar" }).click();
-  // gestor de conta pendente entra direto no passo de pagamento
+  // D-46: confirmar no navegador do cadastro já entra; gestor de conta pendente cai no passo de pagamento
   await expect(page).toHaveURL(/\/e\/[0-9a-f-]{36}\/assinatura$/);
   await expect(page.getByText("Falta pagar a assinatura")).toBeVisible();
 
