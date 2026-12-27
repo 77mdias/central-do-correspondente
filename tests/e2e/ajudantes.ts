@@ -33,6 +33,8 @@ export async function gestoraLiberada(page: Page, nomeEscritorio: string, plano:
     data: { nome: "Marina Souza", email, senha: "senha-forte-1", nomeEscritorio, documento: "123.456.789-09", plano, aceitouTermos: true },
   });
   expect(r.ok(), await r.text()).toBe(true);
+  // sem o cookie do cadastro, como em outro navegador: só confirma, e a entrada pede a senha (D-46)
+  await page.context().clearCookies();
   await page.goto(await ultimoLink(email, "verify-email"));
   await expect(page.getByText("E-mail confirmado")).toBeVisible();
   expect(await liberarParaTeste(email)).toMatchObject({ ok: true });
