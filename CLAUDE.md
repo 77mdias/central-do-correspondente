@@ -53,6 +53,14 @@ Multi-escritório e perfis:
 
 Dinheiro em centavos (`bigint`, sufixo `_centavos`); percentual `numeric(6,3)`. "Hoje" sempre `hoje_br()` (`America/Sao_Paulo`); Cron Triggers rodam em UTC.
 
+## Testes por camada
+
+A máquina de dev tem 16 GB. Dizer no PR o que rodou e o que ficou para o CI; teste parcial não é "tudo verde".
+
+- Edição: `pnpm exec vitest run --project unit --changed origin/main` e o arquivo de banco da própria mudança.
+- Antes do PR: `pnpm lint`, `pnpm typecheck`, `pnpm test` e os testes de banco da mudança.
+- Completa (banco, Worker e e2e): o CI do PR. Na máquina de dev, só pela fila: `pesado -- pnpm test:e2e`, `pesado -- pnpm build`, `pesado --medio -- pnpm test:db`.
+
 ## Testes que importam
 
 RLS comprovada por teste: para cada perfil e para um usuário de **outra conta**, o que lê e grava em cada tabela (`tests/db/rls.test.ts`). Gatilhos com teste SQL (`tests/db/gatilhos.test.ts`). Testes de banco usam uma conexão por papel (`max: 1`), para provar que nada vaza entre transações.

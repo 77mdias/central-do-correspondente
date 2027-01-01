@@ -5,6 +5,8 @@ name: central-do-correspondente
 services:
   postgres:
     image: postgres:18
+    mem_limit: 1536m # a máquina de dev tem 16 GB
+    cpus: 2
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres # só desenvolvimento
@@ -22,6 +24,7 @@ services:
 
   mailpit:
     image: axllent/mailpit:v1.27
+    mem_limit: 128m
     ports:
       - "127.0.0.1:1028:1025"
       - "127.0.0.1:8028:8025"
@@ -29,6 +32,7 @@ services:
   # Emulador da API S3 para os anexos (fase 2); em produção, Supabase Storage via S3.
   s3:
     image: adobe/s3mock:5.2.3
+    mem_limit: 512m
     environment:
       COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: documentos
       COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /home/cnb/s3

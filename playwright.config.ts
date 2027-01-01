@@ -10,6 +10,7 @@ const dbmate = "pnpm exec dbmate --migrations-dir db/migrations --no-dump-schema
 export default defineConfig({
   testDir: "tests/e2e",
   timeout: 90_000,
+  workers: process.env.CI ? undefined : 1, // um navegador por vez na máquina de dev, que tem 16 GB
   expect: { timeout: 15_000 }, // a primeira carga do vite dev compila sob demanda
   use: { baseURL: "http://localhost:3102", locale: "pt-BR" },
   projects: [
