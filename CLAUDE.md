@@ -59,7 +59,7 @@ A máquina de dev tem 16 GB. Dizer no PR o que rodou e o que ficou para o CI; te
 
 - Edição: `pnpm exec vitest run --project unit --changed origin/main` e o arquivo de banco da própria mudança.
 - Antes do PR: `pnpm lint`, `pnpm typecheck`, `pnpm test` e os testes de banco da mudança.
-- Completa (banco, Worker e e2e): o CI do PR. Na máquina de dev, só pela fila: `pesado -- pnpm test:e2e`, `pesado -- pnpm build`, `pesado --medio -- pnpm test:db`.
+- Completa: banco e Worker no CI do PR; e2e na noturna da nuvem, às 3h (ou `gh workflow run ci.yml`). Na máquina de dev, só pela fila: `pesado -- pnpm test:e2e`, `pesado -- pnpm build`, `pesado --medio -- pnpm test:db`.
 
 ## Testes que importam
 
